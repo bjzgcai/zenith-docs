@@ -71,6 +71,8 @@ zenith instances list --all --output json
 
 `offerings list --project-id ID` 按某个已加入的活跃项目读取规格，适合确认项目专属规格和 8 卡开发机授权；它不能与 `--scope organization` 同时使用。返回的 `project_ids` 是当前账号可见的项目授权，`project_development_enabled=true` 表示该项目已获准使用 8 卡开发机。旧版本平台可能不返回这些新增字段，缺失时应按未知处理，不能当作已授权。项目授权本身不预留容量或预付时段，个人与项目配额、卡时和队列准入仍会检查。
 
+管理员单独为你的账号开放 GPU 规格时，使用 `zenith offerings list` 查看个人创建的可用规格。获得个人 8 卡开发机特许后，按返回的 `available` 和各资源区可用性选择规格。组织视图（`--scope organization`）只用于查看组织范围，个人特许请在默认视图核对。
+
 从结果中选择并设置后续示例的 `PROJECT_ID`、`OFFERING_ID`、`VENDOR` 和 `PROVIDER_ID`。开发机目标使用同一行的 `vendor` 与 `vendor_instance_id`，不能用显示名称或 Platform 内部 `id` 代替 provider ID。`--scope projects` 可显式读取本人及已加入项目可见的机器，但不增加操作或 SSH 权限；开发机操作和 SSH 仍限本人所有。
 
 API **2.11.0** 可先从 `capabilities` 的 `data.resource_zones` 读取资源区 `id`、`label` 和 `storage_scope`（`resource-zone:<id>`）。这个目录不含厂商字段，也不代表已分配规格或可创建资源；已有厂商坐标仍保留兼容。不同资源区的文件相互独立，同一个 `storage_scope` 也不保证区内所有资源池共用文件系统，选择资源区不会自动迁移文件。
