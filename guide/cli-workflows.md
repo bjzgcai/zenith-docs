@@ -186,10 +186,15 @@ zenith instances resize "$VENDOR" "$PROVIDER_ID" \
 
 ### Current personal API coverage
 
-API **4.8.0** has **64 authenticated operations**, all implemented as CLI commands. The tables below retain withdrawn operations for migration context. Anonymous discovery is separate. Use `zenith api operations --output json` and leaf `--help` to inspect the installed build.
+API **4.10.0** 提供 **69** 项需要认证的操作，每项都有对应的 CLI 命令。表中也保留了已撤出的操作，供升级时核对。使用 `zenith api operations --output json` 查看本机安装版本的操作清单，使用各命令的 `--help` 查看用法。
 
 | operationId                         | CLI 命令                            | Token 范围                                       | 效果                                                                                  |
 | ----------------------------------- | ----------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `listExternalServices` | `zenith service list` | `jobs:read` | 列出当前站点已登记的外部服务。 |
+| `getExternalService` | `zenith service describe` | `jobs:read` | 查看服务地址和已登记的只读操作。 |
+| `issueExternalServiceToken` | `zenith service call` | `jobs:read` | 校验本人任务的归属后，用短期凭据调用指定服务的一项只读操作。 |
+| `deleteDevMachine` | `zenith instances delete` | `instances:delete` + `instances:read` + `operations:read` | 按厂商和实例 ID 删除本人的开发机及系统盘。挂载的项目和共享存储保留。 |
+| `deleteDevMachineById` | `zenith instances delete-by-id` | `instances:delete` + `instances:read` + `operations:read` | 按平台实例 ID 删除本人的开发机，效果与上一项相同。 |
 | `listOfferingImages`                | `zenith offerings images`           | `catalog:read`                                   | 已实现；读取规格镜像，分页完整性可能未知。                                            |
 | `listMyBucketMounts`                | `zenith storage bucket-mounts`      | `storage:read`                                   | Implemented; Uses the published personal API permissions and exact resource identity. |
 | `getMyInstanceMounts`               | `zenith instances mount-info`       | `instances:read`、`storage:read`                 | Implemented; Uses the published personal API permissions and exact resource identity. |
@@ -235,7 +240,7 @@ API **4.8.0** has **64 authenticated operations**, all implemented as CLI comman
 
 ### 单独的匿名文档发现
 
-`capabilities` 始终需要有效个人 Token。匿名发现仅指 OpenAPI 文档和站点维护状态，不计入上述 64 项：
+`capabilities` 始终需要有效个人 Token。匿名发现仅指 OpenAPI 文档和站点维护状态，不计入上述 69 项：
 
 ```bash
 zenith api schema --output json
@@ -299,12 +304,12 @@ zenith operations wait "$OPERATION_ID" --timeout-ms 120000 --output json
 
 ## Current scope
 
-All 64 authenticated operations in API 4.8.0 have CLI commands. Original instance, SSH and job
+All 69 authenticated operations in API 4.10.0 have CLI commands. Original instance, SSH and job
 commands use vendor/provider coordinates; their `*-by-id` variants use exact Platform ledger IDs.
 Creation, dataset files, storage preferences, bucket mounts and training diagnostics are supported.
 The operation inventory is verified against executable tests for every command.
 
-Instance deletion, arbitrary host files and migrations, administration, token management,
+Arbitrary host files and migrations, administration, account token management,
 browser terminals, raw vendor APIs and console-only mount changes remain outside the personal API.
 Do not construct private routes to bypass these boundaries.
 
