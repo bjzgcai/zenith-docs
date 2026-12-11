@@ -759,7 +759,7 @@ Training terminals are available only to platform administrators through the con
 
 ## 存储桶直接挂载（3.6.0）
 
-开发机与训练任务创建支持 `bucket_mount_ids`，从 `GET /pt/api2/me/bucket-mounts`（`storage:read`）取得授权 ID。项目桶必须与 `project_id` 匹配；所属桶已开启用户目录挂载的独立个人目录不要求项目。详见[存储说明](../data/storage#新建时直接挂载存储桶)。资源区 5 和资源区 10 位于北京地域的存储桶可直接挂载（一次创建不能混选资源区），保留授权前缀与读写权限。
+开发机与训练任务创建支持 `bucket_mount_ids`，从 `GET /pt/api2/me/bucket-mounts`（`storage:read`）取得授权 ID。项目桶必须与 `project_id` 匹配；直接授给个人的整桶或子目录可独立于项目选挂。详见[存储说明](../data/storage#新建时直接挂载存储桶)。资源区 5 和资源区 10 位于北京地域的存储桶可直接挂载（一次创建不能混选资源区），保留授权前缀与读写权限。
 
 ## Project storage mount paths
 
