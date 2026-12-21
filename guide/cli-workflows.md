@@ -1,319 +1,151 @@
 ---
 title: CLI 与 Agent Skills 工作流
-description: 安装并安全使用 Zenith CLI 和 Agent Skills，完成查询、开发机操作、存储、SSH 与操作恢复。
+description: 安装 Zenith CLI，选择个人或机器权限，查询可用资源，预检训练任务并恢复未决操作。
 ---
 
 # CLI 与 Agent Skills 工作流
 
-Zenith CLI 是面向脚本和自动化的个人 API 客户端。Agent Skills 使用同一个 CLI，帮助支持的 Agent 按照相同的权限和恢复规则执行任务。本页覆盖当前已验证的个人工作流；平台管理员、项目管理员和厂商 API 不会因为安装 CLI 而获得额外权限。
+本页示例适用于 Zenith CLI **0.3.9**。如果你只想确认训练能否提交，请先[查询资源](#查询资源和挂载)，再[检查训练准入](#检查训练准入)。从旧版本升级时请特别留意，`job submit --dry-run` 会把任务参数发送给平台，离线检查请用 `--dry-run=client`。
 
 ## 开始前准备
 
-- 使用 **Node.js 24** 和 npm 11（随 Node.js 24 提供）。当前只验证 macOS 和 Linux；Windows 尚未验证。
-- 从有权限访问的私有 `cli-v<版本>` 客户端 Release 下载同一版本的 CLI、Skills、清单、安装说明、NOTICE 和 SHA-256 文件。
-- 在控制台 **账号设置 → API Token** 新建个人 Token。Token 只显示一次，默认只读且有效期 90 天，最长 365 天；按下方命令表选择最小范围，写操作还需要相应的动作范围。
-- 准备一个受信任的 HTTPS 平台地址。不要把 `/pt/api` 加到 origin，也不要在命令参数、聊天消息或代码中写入 Token。
+1. 在控制台打开 **账号设置 → API Token → CLI 与 skill**。选择 macOS 或 Linux 和对应的芯片架构，点击 **下载 .zip**。下载前无需新建 Token。
+2. 解压后在该目录运行页面提供的 `sh install.sh`。安装程序会校验签名并安装配套的 CLI 和 Skill，随后引导登录。无需安装 Node.js、npm 或 Go。
+3. 在新终端运行 `zenith --version`。若找不到命令，请检查 `~/.local/bin` 是否已加入 `PATH`。已预装 CLI 的开发机可直接检查版本和身份。
 
-下载后先在空目录校验完整的客户端文件集。以下以 `0.1.0-dev.1` 为例，请替换为实际下载的完整文件名；使用本人可写的 npm prefix，无需以系统管理员身份运行终端：
+默认 Skill 目录为 `~/.agents/skills/zenith`。在支持该目录的 Agent 中开启新会话，通过 `$zenith` 调用。Skill 沿用当前 CLI 的身份和权限。不要把 Token、私钥或操作恢复密钥粘贴到对话中。
 
-```bash
-# Linux
-sha256sum --check zenith-cli-SHA256SUMS
-# macOS
-shasum -a 256 --check zenith-cli-SHA256SUMS
-node --version
-npm --version
-npm install --global --prefix "$HOME/.local" --engine-strict --ignore-scripts ./zenith-cli-0.1.0-dev.1.tgz
-export PATH="$HOME/.local/bin:$PATH"
-zenith --version
-zenith --help
-zenith api operations --output json
-```
+运行 `zenith update --check` 检查更新，确认后用 `zenith update --yes` 同步升级 CLI 和 Skill。升级前保留本地修改和未决操作记录。旧 npm 版的登录配置和回执不会自动迁移，切换前请先用旧客户端核对未决操作。
 
-后续终端会话也需要将该 prefix 的 `bin` 目录加入 `PATH`。
+## 登录并核对权限
 
-CLI 和 Skills 是独立归档，版本、API 版本和契约摘要必须来自同一次构建。安装 CLI 不会自动注册 Skills；请按[Skills 安装说明](https://github.com/bjzgcai/Zenith/blob/main/skills/INSTALL.md)将解压后的 `zenith/` 目录复制到项目 `.agents/skills/zenith` 或个人 `~/.agents/skills/zenith`。保留已有目录中的本地修改。Claude Code 的安装路径已记录，但执行效果尚未验证。
-
-升级前保存当前完整文件集，升级时同时安装匹配的 CLI 与 Skills。回退时重新校验并安装保存的 CLI 归档、恢复同版本 Skills，保留本地 Skills 修改和未决操作记录。普通 CI 只验证包，不提供预览下载；客户端 Release 与平台部署版本独立。
-
-## 配置 profile 和 Token
-
-Profile 保存平台 origin 和本地凭据选择；它不是新的权限边界。先创建 profile，再通过隐藏提示或标准输入登录：
+如果安装时已完成登录，直接检查 `auth status`。手动指定站点时，请将示例地址替换为你使用的平台地址。
 
 ```bash
-zenith profiles create lab --origin https://zenith.example.com/pt/api2
-zenith --profile lab auth login
-zenith --profile lab auth status --output json
-zenith profiles use lab
+export ZENITH_SITE=https://zenith.example.com/pt/api2
+zenith auth login
+zenith auth status --output json
+zenith list-tools --effective
 ```
 
-自动化环境可使用安全注入的 `ZENITH_API_TOKEN`，或执行 `auth login --token-stdin --no-input` 从标准输入读取。CLI 只接受控制台生成的 `znt_` 个人 Token，会在发送请求前拒绝浏览器会话 JWT 和平台管理员凭据。`auth logout` 只删除本地 profile 凭据；轮换或彻底撤销仍需回到控制台：创建新 Token → 更新安全凭据 → 用最小查询验证 → 停用旧 Token → 确认无遗漏后删除旧 Token。
+- **个人电脑**。首次登录时，在浏览器核对站点、账号和设备验证码。只查看资源可选 **仅查询**，需要创建和管理自己的开发机可选 **日常开发**。按需展开 **自定义授权范围**。有效的登录会被复用，修改已有权限请到 **账号设置 → API Token → 调整权限**。
+- **开发机**。已初始化的机器可以用机器身份登录。权限不足时不会自动改用个人身份。需要显式选择个人登录可用 `zenith auth login --personal`。机主可分别调整 [CPU、常驻 GPU 和临时 GPU 的权限](/account/api-tokens#机器-cli-权限)。
+- **脚本**。可安全注入 `ZENITH_API_TOKEN`，或用 `zenith auth login --token-stdin --no-input` 从标准输入读取。环境变量优先，手动输入前先清除该变量。不要把 Token 写入命令参数。
+- **退出**。`zenith auth logout` 会撤销所选站点已保存的登录 Token 并移除本地记录。环境变量中的 Token 需另外清除和管理。若多处共用同一 Token，请先核对影响。
 
-`--profile` 优先于 `ZENITH_PROFILE` 和保存的默认 profile；`ZENITH_API_TOKEN` 优先于本地凭据且不会写入凭据文件。轮换时要同时更新自动化环境中的值，避免新凭据被旧环境变量遮盖。`profiles list` 不输出凭据。本地登录凭据是仅本人可访问的目录（`0700`）中的明文文件（`0600`），应保存在本人受限目录。
-
-Token 范围、资源所有权、项目成员关系、配额和厂商能力由 Platform 在每次请求中重新判断。平台管理员创建的个人 Token 也不会继承平台或项目管理权限。
-
-## 查询、资源区与 JSON 脚本
-
-一次操作先读取当前身份、范围与额度，再选择确切目标：
+`auth status` 和 `list-tools --effective` 会联网，分别显示当前身份和按当前凭据筛选的命令。以下命令可离线查看所装版本支持的参数和权限。
 
 ```bash
-zenith capabilities --output json
-zenith whoami --output json
-zenith quota show --output json
-zenith card-hours show --output json
-zenith projects list --output json
-zenith offerings list --output json
-zenith offerings list --project-id "$PROJECT_ID" --output json
-zenith offerings images "$OFFERING_ID" --workload DEV_INSTANCE --output json
-zenith instances list --all --output json
+zenith list-tools --filter operations:read --output json
+zenith job submit --schema --output json
+zenith worker launch --schema --output json
 ```
 
-`offerings list --project-id ID` 按某个已加入的活跃项目读取规格，适合确认项目专属规格和 8 卡开发机授权；它不能与 `--scope organization` 同时使用。返回的 `project_ids` 是当前账号可见的项目授权，`project_development_enabled=true` 表示该项目已获准使用 8 卡开发机。旧版本平台可能不返回这些新增字段，缺失时应按未知处理，不能当作已授权。项目授权本身不预留容量或预付时段，个人与项目配额、卡时和队列准入仍会检查。
+`scopes` 是常规执行所需的权限，`conditional_scopes` 列出指定选项等情形下的附加权限。预览有 `dry_run_scopes` 时用它替代常规范围，`credential` 说明凭据类型限制。某个接口的 `operation.scopes` 只涵盖该次请求。例如启动临时 GPU 还需要删除和读取回执的权限，以便处理分配失败的机器。
 
-管理员单独为你的账号开放 GPU 规格时，使用 `zenith offerings list` 查看个人创建的可用规格。获得个人 8 卡开发机特许后，按返回的 `available` 和各资源区可用性选择规格。组织视图（`--scope organization`）只用于查看组织范围，个人特许请在默认视图核对。
+## 查询资源和挂载
 
-从结果中选择并设置后续示例的 `PROJECT_ID`、`OFFERING_ID`、`VENDOR` 和 `PROVIDER_ID`。开发机目标使用同一行的 `vendor` 与 `vendor_instance_id`，不能用显示名称或 Platform 内部 `id` 代替 provider ID。`--scope projects` 可显式读取本人及已加入项目可见的机器，但不增加操作或 SSH 权限；开发机操作和 SSH 仍限本人所有。
-
-API **2.11.0** 可先从 `capabilities` 的 `data.resource_zones` 读取资源区 `id`、`label` 和 `storage_scope`（`resource-zone:<id>`）。这个目录不含厂商字段，也不代表已分配规格或可创建资源；已有厂商坐标仍保留兼容。不同资源区的文件相互独立，同一个 `storage_scope` 也不保证区内所有资源池共用文件系统，选择资源区不会自动迁移文件。
-
-资源区编号沿用控制台公开命名。下表是资源区与 API 中 `vendor` 字段的兼容映射，只有 Platform 返回明确 provider 区域时才使用对应关系；不要从 `vendor` 值或存储路径猜测具体区域：
-
-| 控制台资源区 | API 中的 `vendor` 值                                |
-| ------------ | --------------------------------------------------- |
-| 资源区 1–4   | `ctyun`；仅在实际 provider 区域可归属时使用对应编号 |
-| 资源区 5     | `volcengine`                                        |
-| 资源区 6     | `lanqi`                                             |
-| 资源区 10    | `baidu`                                             |
-
-`--resource-zone` 用于 `offerings admission` 的明确选择，并非所有命令通用的筛选参数：
+先运行 `zenith projects list` 和 `zenith devbox list` 取得实际 ID。下面以项目在资源区 5 申请单节点 8 卡为例。请将 `PROJECT_ID`、`OFFERING_ID` 和 `INSTANCE_ID` 设为查询返回的项目、规格和开发机平台 ID。
 
 ```bash
-zenith offerings admission "$OFFERING_ID" --workload instance \
-  --project-id "$PROJECT_ID" --resource-zone 5 --execution-class standard --output json
+zenith resources zones list
+zenith resources offerings list --project-id "$PROJECT_ID" --class gpu
+zenith resources offerings get "$OFFERING_ID" --project-id "$PROJECT_ID"
+zenith resources queues list --project-id "$PROJECT_ID"
+zenith resources my-group-resources list --project-id "$PROJECT_ID" --resource-zone 5 --nodes 1 --gpu 8
+zenith images offering "$OFFERING_ID" --workload JOB --resource-zone 5
 ```
 
-准入预检返回 `allowed`、`blocked` 或 `unknown`，并保留原因与 `retryable`；它不预留容量。有效编号仍可能没有匹配路由、在线工作节点或可用额度。收到 `blocked` / `unknown` 时不要擅自换区域或优先级。`standard` 和 `low_priority` 是当前有效优先级，旧值 `normal` 会被拒绝；还要核对所选规格在该资源区支持的执行类别。存储清单没有已核实的资源区信息，CLI 不会补造映射。
-
-读取规格的 `capabilities_by_resource_zone` 和开发机的 `capabilities` 时，保留 `worker_status`（`online` / `draining` / `offline`）与可空的操作标志。标志 `true` 只表示技术支持，`false` 表示不支持，`null` 或缺失表示未知，均不授予权限或保证容量。规格只列出存在路由的资源区；某区缺少一种工作负载路由时，该类型创建标志为 `false`、执行类别为空数组。执行类别在工作节点离线时仍可能有值，不能用它推断在线。规格的 `resize` 也不证明已有开发机能改配到它。Use `jobs get` or `jobs get-by-id` to read the current task capabilities.
-
-准入结果的 `data.routes[].storage` 是存储配置预览：个人/公共可用标志和路径说明配置，`project_supported` 与路径模板只说明项目存储支持，不证明当前项目已有授权绑定。路径和 `storage_scope` 可能为 `null`，应保留未知；`mount_verified=false`、`preview_only=true`，`unchecked` 数组仍包含 `storage_mounts`。预检不创建文件、挂载或预留资源，有路径也不能证明实际挂载成功。字段说明见[个人 API 与 AI 接入](/reference/personal-api)。
-
-脚本使用 `--output json`，不要解析表格、品牌标志或进度文字。JSON 格式版本为 `schema_version: 1`：
-
-| `kind`      | 应读取的字段                                                            |
-| ----------- | ----------------------------------------------------------------------- |
-| `success`   | `data` 中的查询结果                                                     |
-| `operation` | `operation` 中的回执；开发机操作另看 `operation.verification`           |
-| `error`     | `error.code`、可选 `status` / `retry_after`，以及可能保留的 `operation` |
-
-例如空存储列表是成功结果，不是权限失败：
-
-```json
-{ "schema_version": 1, "kind": "success", "data": { "disks": [] } }
-```
-
-JSON 结果（包括错误）写入标准输出；同时检查进程退出码。退出 0 表示命令完成，仍须核对回执状态、准入结果和 `effect_verified`。退出 2 为语法错误或未实现，3 为认证失败，4 为权限不足，5 为冲突，6 为请求/网络/超时等错误，7 为待定或 `UNKNOWN`，130 为本地中断，1 为内部错误。不得仅因得到可解析 JSON 就判定成功。
-
-开发机列表默认每页 50 条，`--all` 仍受 100 页、10,000 条上限限制。读取 `data.pagination.complete`、`truncated` 与 `next_page`；达到上限不等于完整清单。列表只包含状态为“平台管理”、未删除、未过期的观测记录，保留 `last_seen_at` 和 `stale`；完整分页也不代表实时完整云端库存。镜像查询没有可靠总数，分页完整性可能为 `null`，不能把未知当作完整。
-
-## 开发机启停、重启与改配
-
-先核对目标所有权、当前状态、配额和所选规格。每次新的授权操作使用新的 intent，同一次意图的恢复必须保持原 intent 和参数；写操作要求显式 `--yes`，不会再弹出确认提示：
-
-```bash
-zenith instances start "$VENDOR" "$PROVIDER_ID" \
-  --intent start-dev-session --yes --wait --timeout-ms 90000 --output json
-zenith instances stop "$VENDOR" "$PROVIDER_ID" \
-  --intent stop-dev-session --yes --wait --timeout-ms 90000 --output json
-zenith instances restart "$VENDOR" "$PROVIDER_ID" \
-  --intent restart-dev-session --yes --wait --timeout-ms 90000 --output json
-zenith instances resize "$VENDOR" "$PROVIDER_ID" \
-  --offering-id "$OFFERING_ID" --intent resize-dev-session \
-  --yes --wait --timeout-ms 90000 --output json
-```
-
-以上是分别执行的操作示例，不是要求连续运行的脚本。停止、重启会中断进程，改配也可能中断服务。改配只接受已分配的规格，不会自动替你执行停机再开机。Platform 在请求时重新判断权限、配额、卡时与厂商资格。
-
-先查看改配计划时使用：
-
-```bash
-zenith instances resize "$VENDOR" "$PROVIDER_ID" \
-  --offering-id "$OFFERING_ID" --dry-run --output json
-```
-
-`--dry-run` 仅做允许的读取，不需要 `--yes` 或 `--intent`，不能与 `--wait` 共用；它不锁定容量或保证最终准入。每个子命令的 `--help` 提供当前安装版本的精确语法。
-
-`--wait` 的总时限包含前置读取、提交/恢复、回执轮询和新观测确认，默认 30 秒。成功回执后，CLI 要求比首次成功后观测更新、且 `stale=false` 的状态，才确认启动或停止效果。重启只能确认更新的 `RUNNING` 观测，不能证明重启过程；恢复的改配无法从旧回执重建原 GPU 规格，两者均可能返回 `verification.status=limited` 和 `effect_verified=false`。回执成功不证明机器已可 SSH 或应用已健康。
-
-## 命令、范围与效果速查
-
-### 原始 25 项的当前状态
-
-最初的 25 项包含两项手动挂载操作；它们已经撤出个人 API，不能为了完成旧清单恢复 Token 权限。下面逐项列出其当前状态。已实现行的范围包含 CLI 前置读取与回执恢复所需的最小范围，`+` 表示都需要；有效 Token、当前账号角色、所有权、项目授权和准入检查仍必须满足。
-
-| operationId                      | CLI 命令                           | Token 范围                                                                 | 效果                                                                                  |
-| -------------------------------- | ---------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `getCapabilities`                | `zenith capabilities`              | 无额外 scope（仍需 Token）                                                 | 读取身份、Token 范围、能力与契约版本；需有效 Token。                                  |
-| `getMyProfile`                   | `zenith whoami`                    | `profile:read`                                                             | 读取本人资料。                                                                        |
-| `getMyQuotaUsage`                | `zenith quota show`                | `profile:read`                                                             | 读取有效配额与用量，不增加额度。                                                      |
-| `getMyCardHours`                 | `zenith card-hours show`           | `profile:read`                                                             | 读取卡时及扣费来源，不是现金余额。                                                    |
-| `listMyProjects`                 | `zenith projects list`             | `projects:read`                                                            | 读取本人项目列表。                                                                    |
-| `getMyProject`                   | `zenith projects get`              | `projects:read`                                                            | 按稳定项目 ID 读取详情。                                                              |
-| `listComputeOfferings`           | `zenith offerings list`            | `catalog:read`                                                             | 读取平台管理员已分配规格，不预留容量。                                                |
-| `listDevMachines`                | `zenith instances list`            | `instances:read`                                                           | 读取本人或明确项目可见的开发机观测列表。                                              |
-| `getDevMachine`                  | `zenith instances get`             | `instances:read`                                                           | 按厂商和 provider ID 读取开发机观测。                                                 |
-| `startDevMachine`                | `zenith instances start`           | `instances:start` + `instances:read` + `operations:read`                   | 启动本人开发机，仍需通过准入及卡时检查。                                              |
-| `stopDevMachine`                 | `zenith instances stop`            | `instances:stop` + `instances:read` + `operations:read`                    | 停止本人开发机，会中断工作负载。                                                      |
-| `restartDevMachine`              | `zenith instances restart`         | `instances:restart` + `instances:read` + `operations:read`                 | 重启本人开发机，会中断工作负载。                                                      |
-| `resizeDevMachine`               | `zenith instances resize`          | `instances:resize` + `instances:read` + `operations:read` + `catalog:read` | 变更为已分配规格，可能中断服务；不会自动增加停启步骤。                                |
-| `getMyProjectStoragePaths`       | `zenith projects storage-paths`    | `storage:read`                                                             | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `setMyProjectStoragePath`        | `zenith projects set-storage-path` | `storage:configure`                                                        | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `listMyMountDisks`               | `zenith storage list`              | `storage:read`                                                             | 读取已分配逻辑磁盘，不改变挂载或机器状态。                                            |
-| `attachStorageAndRestart`        | 已撤出个人 API，无 CLI 命令        | `storage:mount` 已退役                                                     | 仅平台管理员控制台可调整存储并重启；会中断进程。                                      |
-| `configureStoppedInstanceMounts` | 已撤出个人 API，无 CLI 命令        | `storage:mount` 已退役                                                     | 仅平台管理员控制台可配置已停止开发机的挂载；提交后保持停机。                          |
-| `getMySshAccess`                 | `zenith ssh info`                  | `ssh:read`                                                                 | 读取本人的结构化 SSH 信息，不建立连接。                                               |
-| `listMyPublicKeys`               | `zenith ssh keys list`             | `ssh-keys:read`                                                            | 读取本人公钥元数据和指纹。                                                            |
-| `registerMyPublicKey`            | `zenith ssh keys import`           | `ssh-keys:write` + `ssh-keys:read`                                         | 核对已有指纹后登记本地公钥，不注入机器。                                              |
-| `getMyPublicKey`                 | `zenith ssh keys get`              | `ssh-keys:read`                                                            | 读取一条本人公钥记录。                                                                |
-| `deleteMyPublicKeyRegistration`  | `zenith ssh keys remove`           | `ssh-keys:write`                                                           | 删除平台公钥登记；已安装公钥和已有 SSH 会话保留。                                     |
-| `requestMyPublicKeyInjection`    | `zenith ssh inject`                | `ssh:inject` + `ssh-keys:read`                                             | 请求异步补注入本人公钥；使用单独状态接口。                                            |
-| `getMyPublicKeyInjectionStatus`  | `zenith ssh injection-status`      | `ssh-keys:read`                                                            | 读取公钥注入状态，不再次请求注入。                                                    |
-| `getMyOperation`                 | `zenith operations get`            | `operations:read`                                                          | 读取本人操作回执，不创建操作。                                                        |
-| `findMyOperationByKey`           | `zenith operations recover`        | `operations:read`                                                          | 用保存的 intent 或原键找回回执，不再次提交。                                          |
-
-`zenith operations wait` 复用回执读取，`zenith ssh connect` 复用 SSH 信息并启动本地 OpenSSH，均不增加一个 API operation。
-
-### Current personal API coverage
-
-API **4.10.0** 提供 **69** 项需要认证的操作，每项都有对应的 CLI 命令。表中也保留了已撤出的操作，供升级时核对。使用 `zenith api operations --output json` 查看本机安装版本的操作清单，使用各命令的 `--help` 查看用法。
-
-| operationId                         | CLI 命令                            | Token 范围                                       | 效果                                                                                  |
-| ----------------------------------- | ----------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `listExternalServices` | `zenith service list` | `jobs:read` | 列出当前站点已登记的外部服务。 |
-| `getExternalService` | `zenith service describe` | `jobs:read` | 查看服务地址和已登记的只读操作。 |
-| `issueExternalServiceToken` | `zenith service call` | `jobs:read` | 校验本人任务的归属后，用短期凭据调用指定服务的一项只读操作。 |
-| `deleteDevMachine` | `zenith instances delete` | `instances:delete` + `instances:read` + `operations:read` | 按厂商和实例 ID 删除本人的开发机及系统盘。挂载的项目和共享存储保留。 |
-| `deleteDevMachineById` | `zenith instances delete-by-id` | `instances:delete` + `instances:read` + `operations:read` | 按平台实例 ID 删除本人的开发机，效果与上一项相同。 |
-| `listOfferingImages`                | `zenith offerings images`           | `catalog:read`                                   | 已实现；读取规格镜像，分页完整性可能未知。                                            |
-| `listMyBucketMounts`                | `zenith storage bucket-mounts`      | `storage:read`                                   | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getMyInstanceMounts`               | `zenith instances mount-info`       | `instances:read`、`storage:read`                 | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getMyInstanceMountsById`           | `zenith instances mount-info-by-id` | `instances:read`、`storage:read`                 | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `listDatasets`                      | `zenith datasets list`              | `datasets:read`                                  | Implemented; operates within the authorized dataset.                                  |
-| `getDataset`                        | `zenith datasets get`               | `datasets:read`                                  | Implemented; operates within the authorized dataset.                                  |
-| `listDatasetFiles`                  | `zenith datasets files`             | `datasets:read`                                  | Implemented; operates within the authorized dataset.                                  |
-| `readDatasetFile`                   | `zenith datasets read`              | `datasets:read`                                  | Implemented; operates within the authorized dataset.                                  |
-| `writeDatasetFile`                  | `zenith datasets write`             | `datasets:write`                                 | Implemented; operates within the authorized dataset.                                  |
-| `createDatasetDirectory`            | `zenith datasets mkdir`             | `datasets:write`                                 | Implemented; operates within the authorized dataset.                                  |
-| `renameDatasetFile`                 | `zenith datasets rename`            | `datasets:write`                                 | Implemented; operates within the authorized dataset.                                  |
-| `deleteDatasetFile`                 | `zenith datasets delete`            | `datasets:write`                                 | Implemented; operates within the authorized dataset.                                  |
-| `createDevMachine`                  | `zenith instances create`           | `instances:create`                               | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `createTrainingJob`                 | `zenith jobs create`                | `jobs:create`                                    | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `listTrainingJobs`                  | `zenith jobs list`                  | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getTrainingJob`                    | `zenith jobs get`                   | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `cancelTrainingJob`                 | `zenith jobs cancel`                | `jobs:cancel` + `operations:read`                | 已实现；取消本人任务，保留历史、日志与存储。                                          |
-| `cancelTrainingJobCreation`         | `zenith jobs cancel-creation`       | `jobs:cancel` + `operations:read`                | 已实现；对尚未返回任务 ID 的创建操作持久化取消意图。                                  |
-| `previewOfferingAdmission`          | `zenith offerings admission`        | `catalog:read`                                   | 已实现；只读准入预检，不锁卡、不创建资源。                                            |
-| `getTrainingJobLogs`                | `zenith jobs logs`                  | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getTrainingMetrics`                | `zenith jobs metrics`               | `jobs:read`                                      | Implemented; Read bounded replica utilization samples.                                |
-| `getTrainingMetricsById`            | `zenith jobs metrics-by-id`         | `jobs:read`                                      | Implemented; Read bounded utilization samples by Platform job ID.                     |
-| `getTrainingJobReplicas`            | `zenith jobs replicas`              | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `listMyObjectSources`               | `zenith storage sources`            | `storage:read`                                   | 已实现；可按项目筛选已授权来源。                                                      |
-| `listMyObjects`                     | `zenith storage objects`            | `storage:read`                                   | 已实现；按来源列出一页相对对象，支持游标。                                            |
-| `presignMyObjectUpload`             | `zenith storage upload-presign`     | `storage:write`                                  | 已实现；需 --yes，将上传 URL 写入新建私有文件，不传文件。                             |
-| `presignMyObjectDownload`           | `zenith storage download-presign`   | `storage:read`                                   | Withdrawn in API 4.0.0; use scoped STS credentials for downloads.                     |
-| `issueMyBucketSts`                  | `zenith storage sts`                | `storage:read` + `storage:write` + `storage:sts` | 已实现；所选桶或目录的读写授权，需 --yes；凭据写入新建 0600 文件，不输出明文。        |
-| `getDevMachineById`                 | `zenith instances get-by-id`        | `instances:read`                                 | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `startDevMachineById`               | `zenith instances start-by-id`      | `instances:start`                                | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `stopDevMachineById`                | `zenith instances stop-by-id`       | `instances:stop`                                 | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `restartDevMachineById`             | `zenith instances restart-by-id`    | `instances:restart`                              | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `resizeDevMachineById`              | `zenith instances resize-by-id`     | `instances:resize`                               | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getMySshAccessById`                | `zenith ssh info-by-id`             | `ssh:read`                                       | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `requestMyPublicKeyInjectionById`   | `zenith ssh inject-by-id`           | `ssh:inject`                                     | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getMyPublicKeyInjectionStatusById` | `zenith ssh injection-status-by-id` | `ssh-keys:read`                                  | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getTrainingJobById`                | `zenith jobs get-by-id`             | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getTrainingJobLogsById`            | `zenith jobs logs-by-id`            | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `getTrainingJobReplicasById`        | `zenith jobs replicas-by-id`        | `jobs:read`                                      | Implemented; Uses the published personal API permissions and exact resource identity. |
-| `cancelTrainingJobById`             | `zenith jobs cancel-by-id`          | `jobs:cancel`                                    | Implemented; Uses the published personal API permissions and exact resource identity. |
-
-取消命令的最小范围为 `jobs:cancel` + `operations:read`；另授予 `jobs:read` 才能通过[个人 API](/reference/personal-api)查询任务实际状态。Use `jobs get` or `jobs get-by-id` to inspect the resulting task state. `--wait` 只等取消回执，不能证明训练已经停止。
-
-### 单独的匿名文档发现
-
-`capabilities` 始终需要有效个人 Token。匿名发现仅指 OpenAPI 文档和站点维护状态，不计入上述 69 项：
-
-```bash
-zenith api schema --output json
-zenith --profile lab api schema --remote --output json
-zenith api operations --output json
-```
-
-`api schema` 默认离线读取内置契约；`--remote` 从所选 profile 的 HTTPS origin 匿名读取 `/pt/api2/openapi.json`，不发送 Token，也不会替换内置契约。`api operations` 离线列出当前安装包的命令、scope 和实现状态。升级后以该清单及子命令帮助核对安装版本，并比较平台能力中的 `api_version` / `schema_sha256`，不要假定不同版本兼容。
-
-## 存储与两种挂载边界
-
-普通个人工作流可以查看已分配的逻辑挂载盘：
+`resources` 下的命令只查询。`resources offerings` 和 `resources queues` 仍可查看个人可用规格和保障队列。项目授权不预留 GPU。训练候选返回的空闲卡数来自最近采样，队列有 8 张空闲卡也可能分散在多台机器上。
 
 ```bash
 zenith storage list --output json
+zenith resources get-volume-list
+zenith resources buckets list
+zenith storage mounts "$INSTANCE_ID"
 ```
 
-这只读取 `storage:read` 范围下的分配结果，返回逻辑磁盘 ID、容器路径和授权来源。它不会证明某台机器已经挂载，也不会泄露物理存储根或猜测资源区。
+`storage list` 汇总逻辑磁盘、存储桶挂载授权和对象访问来源。对象访问、原生挂载和临时凭据分别授权。`storage mounts` 与 `devbox mounts` 查看这台机器已观测到的挂载，需要 `instances:read` 和 `storage:read`。它们不会修改挂载。调整已有机器的挂载请使用[开发机管理](/compute/instances#调整已有开发机的项目与公共存储)。
 
-当前两种改变挂载的场景均通过控制台会话操作：本人可调整同资源区的项目及公共存储，个人盘和自定义路径由平台管理员操作，可从开发机列表的“调整存储挂载”进入（见[开发机管理](/compute/instances)）：
+## 检查训练准入
 
-- **重启后挂载**会在存储变更后重启开发机；
-- **停机配置**只调整已停止开发机的挂载，提交后保持停机。
+| 目的 | 命令 | 会检查什么 |
+| --- | --- | --- |
+| 离线检查参数 | `zenith job submit --dry-run=client` | 无需登录或联网，只检查本地输入。`admission_checked=false` 表示尚未核对权限、镜像、挂载、配额和路由。 |
+| 初选规格 | `zenith resources admission` | 使用 `catalog:read` 查询指定规格的准入参考，保留 `allowed`、`blocked` 或 `unknown` 及原因。 |
+| 提交前检查完整请求 | `zenith job submit --dry-run` 或 `--dry-run=server` | 将解析后的命令和参数传给平台检查。不会创建任务、扣费、预留资源或生成操作回执。服务不可用或检查失败时命令停止。 |
 
-个人 Token（包括平台管理员创建的 Token）不能调用这两类管理接口；CLI 不提供手工挂载、原始存储单元、任意路径或 provider 文件系统 ID 的绕过命令。资源区1–4 个人存储和项目存储的专属空间、硬配额和正式挂载契约仍在等待云端确认，不能从分配列表推断个人/项目隔离已就绪；自动个人存储仍按限制阻止挂载，不能回退挂载整个底层存储根。后续进展跟踪 [#31](https://github.com/bjzgcai/Zenith/issues/31)。
-
-## SSH 工作流
-
-私钥始终在本地生成和保存，只上传公钥。先选择尚未使用的密钥文件名，按提示设置口令，保留已有密钥：
+先做本地检查。不要在训练命令或参数中写入密钥。
 
 ```bash
-ssh-keygen -t ed25519 -f "$HOME/.ssh/zenith_work"
-zenith ssh keys import --public-key-file "$HOME/.ssh/zenith_work.pub" \
-  --name work-laptop --output json
-zenith ssh inject "$VENDOR" "$PROVIDER_ID" --yes --wait --timeout-ms 90000 --output json
-zenith ssh injection-status "$VENDOR" "$PROVIDER_ID" --wait --timeout-ms 90000 --output json
-zenith ssh info "$VENDOR" "$PROVIDER_ID" --output json
-zenith ssh connect "$VENDOR" "$PROVIDER_ID" \
-  --identity-file "$HOME/.ssh/zenith_work"
+zenith job submit --nodes 1 --gpu 8 --dry-run=client -- python train.py
+zenith resources admission "$OFFERING_ID" --workload job --project-id "$PROJECT_ID" --resource-zone 5
 ```
 
-项目成员可见的机器不等于有权登录。`ssh inject` 使用独立状态 URL；超时或中断后先查询 `ssh injection-status`，不要盲目再次提交。`ssh connect` 保留 OpenSSH known-hosts 校验，只使用结构化端点字段，不执行厂商返回的命令或备注。接受新主机前应通过独立可信渠道核对目标与跳板指纹，主机密钥变化会被拒绝。脚本请使用 `ssh info --output json` 并将连接信息作为私密数据；交互式连接需要终端和本地 OpenSSH，不能与 JSON 或 `--no-input` 共用。
-
-删除平台公钥登记、`auth logout` 或撤销 API Token 都不会移除机器已安装的公钥，也不会结束已有 SSH 会话。需要回收登录权限时须另行清理机器授权公钥。
-
-## 回执恢复
-
-网络超时、响应丢失或 `UNKNOWN` 时，保留同一个 intent 和原始幂等键：
+从个人电脑运行且未指定源机时，用 `--image` 提供已登记的完整镜像地址。`train.py` 应已存在于镜像或显式挂载的目录中，CLI 不会上传本地文件。在已初始化的开发机上，可沿用源机镜像和共享挂载。核对工作目录、项目、挂载计划和扣费来源。
 
 ```bash
-zenith operations recover --intent start-dev-session --wait --output json
-zenith operations get "$OPERATION_ID" --output json
-zenith operations wait "$OPERATION_ID" --timeout-ms 120000 --output json
+zenith job submit --project "$PROJECT_ID" --resource-zone 5 --nodes 1 \
+  --offering "$OFFERING_ID" --image "$IMAGE_URL" --dry-run -- python train.py
 ```
 
-重复原开发机命令、原参数和原 intent 可恢复原操作并继续观察效果；`operations recover` 只恢复回执，不核实机器状态。记录绑定平台 origin 和实际账号，同一账号更换 Token 后仍可恢复；切换账号或平台不能读取其他上下文的记录。
+常规命令行模式的在线预检需要 `catalog:read` 和 `jobs:create`。解析额外挂载需要 `storage:read`，继承源机挂载还需 `instances:read`。可重复使用 `--mount-disk`、`--mount-bucket` 指定已授权的名称或 ID。名称重复时改用 ID。预检不会实际运行脚本或验证文件内容。
 
-不能换一个新 intent 重复提交。`UNKNOWN` 只表示结果待核实；即使后来找不到回执，也不能据此认定原操作未执行。超时和 Ctrl-C 只结束本地等待，不会取消远端操作。等待通常每 5 秒检查一次，并遵循服务端 `Retry-After`。
+**需要固定训练路由时**，在个人授权中另选 `jobs:place`，重新查询 `resources my-group-resources list`，从匹配的候选中取 `placement_id`，在预检和正式提交时都加上 `--placement "$PLACEMENT_ID"`。机器凭据和临时管理授权不能代替该权限。默认自动选择路由。指定的路由失效或不匹配时，请重新查询并核对目标。
 
-确认操作已处于 `SUCCEEDED` 或 `FAILED` 且无需恢复后，才可以 `operations forget --intent NAME` 清理本地记录。清理不会删除远端资源，但再次使用同名 intent 会生成新键，可能再次执行。取消任务同样需要新的专用 intent，并且只允许取消本人任务。
+## 提交和跟踪训练
 
-## Current scope
+确认预检结果、数据位置和费用后，才移除 `--dry-run` 正式提交。平台会重新检查准入。为本次提交设置唯一的 `INTENT`，保留原参数和回执。提交需要 `operations:read`，查询任务和日志需要 `jobs:read`。
 
-All 69 authenticated operations in API 4.10.0 have CLI commands. Original instance, SSH and job
-commands use vendor/provider coordinates; their `*-by-id` variants use exact Platform ledger IDs.
-Creation, dataset files, storage preferences, bucket mounts and training diagnostics are supported.
-The operation inventory is verified against executable tests for every command.
+```bash
+zenith job submit --project "$PROJECT_ID" --resource-zone 5 --nodes 1 \
+  --offering "$OFFERING_ID" --image "$IMAGE_URL" --intent "$INTENT" -- python train.py
+```
 
-Arbitrary host files and migrations, administration, account token management,
-browser terminals, raw vendor APIs and console-only mount changes remain outside the personal API.
-Do not construct private routes to bypass these boundaries.
+用提交返回的 Zenith 任务 ID 或从 `zenith job list` 取得的 ID 查询状态。任务仍在等待时查看[等待原因](/workloads/training#如何读懂等待原因)，不要重复创建。
 
-完整命令表、权限范围、退出码和契约细节见[个人 API 与 AI 接入](/reference/personal-api)；安装、归档内容、回滚和 Skills 主机路径见仓库的 [CLI 安装说明](https://github.com/bjzgcai/Zenith/blob/main/cli/INSTALL.md) 和 [Skills 安装说明](https://github.com/bjzgcai/Zenith/blob/main/skills/INSTALL.md)。
+```bash
+zenith job status "$JOB_ID" --details
+zenith job nodes "$JOB_ID"
+zenith job metrics "$JOB_ID" --minutes 60
+zenith job logs "$JOB_ID" --log-num 100
+```
+
+需要停止时，核对目标后使用 `zenith job cancel "$JOB_ID" --intent "$CANCEL_INTENT" --wait`，为取消操作使用独立的意图名称。等待回执后再检查任务是否停止。取消不会删除历史、日志和存储。
+
+若已授权 `experiments:read`，还可用 `zenith tracking projects list` 查看可见的实验项目，按实验项目 ID 查询 `zenith tracking runs list "$TRACKING_PROJECT_ID"`。读取实验不会额外授予底层任务、文件和开发机权限。
+
+## 开发机启停、重启与改配
+
+`devbox` 使用开发机列表返回的 25 位平台 ID。请同时核对机主、资源区和状态，勿用显示名称或厂商实例 ID 代替。下面的预览不会创建、启动或改配机器。
+
+```bash
+zenith devbox list --class gpu --output json
+zenith devbox get "$INSTANCE_ID" --details
+zenith devbox create --offering "$OFFERING_ID" --name gpu-dev-01 --resource-zone 5 --dry-run
+zenith devbox start "$INSTANCE_ID" --dry-run
+zenith devbox resize "$INSTANCE_ID" --offering-id "$OFFERING_ID" --dry-run
+```
+
+实际执行时选择所需的一项操作，移除 `--dry-run`，指定 `--intent` 并使用 `--yes` 确认。启停、重启和改配均需相应操作权限、`instances:read` 和 `operations:read`，改配还需 `catalog:read`。停止和重启会中断进程，改配也可能中断服务。开机进入 `WAITING_CAPACITY` 时可在[我的开发机申请](/compute/instances#新建或开机时等待-gpu)跟踪或取消。
+
+常驻开发机的公钥请在[账号设置](/account/ssh-keys)中管理，连接方式见[开发机连接](/compute/connection)。临时 GPU 可用 `zenith worker launch --gpu 1 --dry-run` 预览。关闭终端只断开连接，保留期间仍会计费。用 `zenith worker list` 核对临时机器，不再需要时请先备份，再按 `zenith worker kill --help` 释放。
+
+## 临时管理授权
+
+1. 在浏览器登录页面选择 **查看可选管理权限**。根据账号资格，选择一个项目、一个资源区、某项目某资源区的一名成员，或一个项目与规格的组合。逐项勾选所需操作，核对目标 ID 后确认。
+2. 回到终端运行 `zenith auth status` 核对授权及有效期，再用 `zenith list-tools --effective` 查看可用命令。该授权最长 **1 小时**，仅限批准的目标和操作。手动输入的 Token 和机器凭据不能获得管理授权，管理授权也不会增加提交训练的权限。
+3. 在 **账号设置 → API Token → CLI 临时管理授权** 可缩小或撤销授权。需要更换目标或增加操作时，先核对未决回执，再退出并重新登录授权。
+
+下列示例分别需要相应的项目管理权限。项目负责人和管理员可按授权查询普通成员、成员上限或受管任务。管理任务沿用 `job` 命令，查看管理范围列表时显式传入 `--scope managed`。
+
+```bash
+zenith projects members list --project-id "$PROJECT_ID"
+zenith projects quotas list --project-id "$PROJECT_ID"
+zenith job list --scope managed --project-id "$PROJECT_ID"
+```
+
+修改成员或额度、取消受管任务、调整项目规格授权等操作需要填写原因、指定唯一意图、交互确认并保留个人 `operations:read` 权限。调整项目规格前先检查直接授权和版本，`projects offerings grant` 与 `revoke` 需要 `--if-revision`。管理操作中断后只有原管理授权仍有效时才能恢复对应回执。
 
 ## 查看我的项目并申请存储凭据
 
@@ -333,48 +165,149 @@ Token 需 `projects:read` 读取我的项目，`storage sts` 签发临时凭据�
 
 API 4.5.0 增加天翼 ZOS 临时凭据接入，需管理员完成对应账号、角色和地域的实际权限验证后启用；未启用时返回 503，请勿自动重试或改用长期密钥。使用返回的真实 endpoint 和 region，旧桶保留原地域，新存储优先华北 2。项目桶登记不代表已挂载到开发机。
 
-## Create and inspect workloads
+## 数据集与项目存储路径
 
-Creation uses a UTF-8 JSON object from a regular file (at most 1 MiB). Use the exact request schema from `api schema`; every current field is supported, including resource zones, storage modes, initial mount aliases, ports, startup commands, training replicas and descriptions. Unknown fields or invalid values fail before dispatch. Specifications can contain private workload data; keep them local.
-
-```sh
-zenith instances create "$OFFERING_ID" --file machine.json --yes --intent create-machine-01 --wait --output json
-zenith jobs create "$OFFERING_ID" --file job.json --yes --intent create-job-01 --wait --output json
-zenith jobs list --project-id "$PROJECT_ID" --page 1 --page-size 50 --output json
-zenith jobs get-by-id "$PLATFORM_JOB_ID" --output json
-zenith jobs logs-by-id "$PLATFORM_JOB_ID" --log-num 100 --output json
-zenith jobs replicas-by-id "$PLATFORM_JOB_ID" --page 1 --page-size 50 --output json
-zenith jobs metrics-by-id "$PLATFORM_JOB_ID" --minutes 60 --output json
+```bash
+zenith datasets list
+zenith datasets files "$DATASET_ID" --instance "$INSTANCE_ID"
+zenith projects storage-paths "$PROJECT_ID"
 ```
 
-A minimal machine specification is `{"name":"research"}`; a minimal job specification is `{"name":"training","entrypoint":"python train.py"}`. Platform selects permitted defaults and still enforces current admission and funding. Creation requires `instances:create` or `jobs:create` plus `operations:read`. `--wait` waits for the operation receipt, not workload readiness or training completion. Retain the exact spec, offering ID and intent after timeout or interruption. Repeating them recovers the original operation; changing the spec with the same intent fails. The journal stores only a request hash and safe identities, never the specification or file content.
+`datasets files` 和 `datasets read` 在已挂载只读数据集的 Linux 开发机内执行，`--instance` 填本机 ID。请先检查挂载，缺少时在创建任务时用 `--mount-disk` 选择同区数据集。维护数据集还需要 `datasets:write` 和相应的维护资格。保存项目路径偏好需要 `storage:configure`，不会改变已有机器上的挂载。
 
-Job list, replicas, logs and metrics return bounded responses; use the explicit pagination, cursor, replica and time-window options in leaf help. Output preserves null diagnostics, truncation and pending indicators. Original job detail/diagnostic commands accept `VENDOR JOB_ID`; `*-by-id` accepts the Platform job ledger ID.
+## 回执恢复
 
-## Datasets and storage preferences
+操作超时、响应丢失或状态为 `UNKNOWN` 时，保留原始参数和意图。按手中的标识选择查询方式。
 
-```sh
-zenith datasets list --resource-zone 5 --page 1 --page-size 50 --output json
-zenith datasets get "$DATASET_ID" --output json
-zenith datasets files "$DATASET_ID" --output json
-zenith datasets read "$DATASET_ID" --path README.txt --output json
-zenith datasets write "$DATASET_ID" --path config.json --file config.json --yes --output json
-zenith datasets mkdir "$DATASET_ID" --path results --yes --output json
-zenith datasets rename "$DATASET_ID" results outputs --yes --output json
-zenith datasets delete "$DATASET_ID" --path outputs --yes --output json
-zenith storage bucket-mounts --output json
-zenith instances mount-info-by-id "$PLATFORM_INSTANCE_ID" --output json
-zenith projects storage-paths "$PROJECT_ID" --output json
-zenith projects set-storage-path "$PROJECT_ID" --body-file preference.json --yes --output json
+```bash
+zenith operations recover --intent "$INTENT" --wait --output json
+zenith operations get "$OPERATION_ID" --output json
+zenith operations wait "$OPERATION_ID" --timeout-ms 120000 --output json
 ```
 
-Dataset reads return the API's base64 file content and metadata in the output envelope. Writes read bounded local bytes and encode them as base64; mutation flags require `--yes` and no dataset mutation is retried or journaled. `--recursive` explicitly enables recursive deletion. Dataset scope and paths remain server-authorized, not arbitrary host filesystem access.
+`operations recover` 只找回原回执，不会再次提交。请使用原站点和账号。回执成功后，仍需到 `devbox get` 或 `job status` 核对实际状态。超时和 Ctrl-C 只结束本地等待，不能换一个新意图重复提交。
 
-A preference file contains either `{"binding_id":"<binding-id>","mount_path":null}` to reset a legacy path or `{"binding_id":"<binding-id>","mount_aliases":[{"mount_path":"/research","directory":null}]}` for explicit aliases. It must match one complete schema form. Preferences affect future workload mounts; these commands do not remount a running machine. Existing manual mount administration remains outside the personal API.
+确认操作已处于 `SUCCEEDED` 或 `FAILED` 且无需恢复后，才可以用 `operations forget --intent NAME` 清理本地记录。清理不会删除远端资源，但再次使用同名意图会生成新键，可能再次执行。
 
-## Placement selectors
+## 命令、范围与效果速查
 
-`offerings images OFFERING_ID --resource-zone ZONE` restricts image discovery to one storage
-zone. `offerings admission OFFERING_ID --workload instance --vendor VENDOR --storage-mode MODE`
-forwards explicit placement constraints. Storage modes are `auto`, `personal`, `without_personal`
-and `without_personal_project`. Admission is advisory and creates no reservation.
+API **4.25.0** 提供 **87** 项需要认证的操作。下表按用途列出[个人 API](/reference/personal-api)的操作名、相关 CLI 命令和**单次接口请求**所需权限。标为“仅 API”的操作没有独立的 CLI 命令。一个命令可能需要多项权限，请用 `--schema` 核对完整流程。临时管理授权和匿名读取 `/pt/api2/openapi.json` 不计入表内。
+
+### 账号、项目与规格
+
+| 操作名 | 相关命令 | 接口权限 | 用途 |
+| --- | --- | --- | --- |
+| `getCapabilities` | `zenith capabilities` | 有效身份即可 | 核对当前身份、范围、资源区和契约 |
+| `getMyProfile` | `zenith whoami` | `profile:read` | 读取个人资料 |
+| `getMyQuotaUsage` | `zenith quota` | `profile:read` | 读取配额用量 |
+| `getMyCardHours` | `zenith card-hours show` | `profile:read` | 按扣费来源查看卡时 |
+| `listMyProjects` | `zenith projects list` | `projects:read` | 列出已加入的项目 |
+| `getMyProject` | `zenith projects get` | `projects:read` | 查看项目详情 |
+| `listComputeOfferings` | `zenith resources` | `catalog:read` | 查看已分配规格，也可用 `zenith resources offerings list` |
+| `listGuaranteedQueues` | `zenith resources queues` | `catalog:read` | 查看保障队列，也可用 `zenith resources queues list` |
+| `listOfferingImages` | `zenith images offering` | `catalog:read` | 查看规格可用镜像 |
+| `listImageCatalog` | `zenith images list` | `catalog:read` | 查询镜像目录 |
+| `previewOfferingAdmission` | `zenith resources admission` | `catalog:read` | 检查规格准入参考 |
+
+### 开发机与临时 GPU
+
+| 操作名 | 相关命令 | 接口权限 | 用途 |
+| --- | --- | --- | --- |
+| `listDevMachines` | `zenith devbox list` | `instances:read` | 查看本人或项目可见的开发机 |
+| `getDevMachine` | 仅 API | `instances:read` | 按厂商和实例 ID 查询 |
+| `getDevMachineById` | `zenith devbox get` | `instances:read` | 按平台 ID 查询 |
+| `createDevMachine` | `zenith devbox create` | `instances:create` | 创建开发机 |
+| `startDevMachine` | 仅 API | `instances:start` | 按厂商和实例 ID 开机 |
+| `startDevMachineById` | `zenith devbox start` | `instances:start` | 按平台 ID 开机 |
+| `stopDevMachine` | 仅 API | `instances:stop` | 按厂商和实例 ID 停机 |
+| `stopDevMachineById` | `zenith devbox stop` | `instances:stop` | 按平台 ID 停机 |
+| `restartDevMachine` | 仅 API | `instances:restart` | 按厂商和实例 ID 重启 |
+| `restartDevMachineById` | `zenith devbox restart` | `instances:restart` | 按平台 ID 重启 |
+| `resizeDevMachine` | 仅 API | `instances:resize` | 按厂商和实例 ID 改配 |
+| `resizeDevMachineById` | `zenith devbox resize` | `instances:resize` | 按平台 ID 改配 |
+| `deleteDevMachine` | 仅 API | `instances:delete` | 按厂商和实例 ID 删除开发机 |
+| `deleteDevMachineById` | `zenith devbox delete` | `instances:delete` | 按平台 ID 删除开发机 |
+| `initializeCurrentCpuIdentity` | `zenith auth init-cpu` | `instances:initialize-cli` | 初始化机器身份，跟踪注入还需 `ssh-keys:read` |
+| `getWorkerSession` | `zenith worker login` | `instances:read` | 读取临时 GPU 会话 |
+| `updateWorkerSession` | `zenith worker launch` | `ssh:read` | 更新临时 GPU 会话 |
+
+### 训练准入、任务与诊断
+
+| 操作名 | 相关命令 | 接口权限 | 用途 |
+| --- | --- | --- | --- |
+| `listTrainingPlacements` | `zenith resources my-group-resources list` | `catalog:read` | 查看训练候选，取得路由 ID 另需 `jobs:place` |
+| `precheckTrainingJob` | `zenith job submit` | `jobs:create` | 使用 `--dry-run=server` 检查训练请求，固定路由另需 `jobs:place` |
+| `createTrainingJob` | `zenith job submit` | `jobs:create` | 提交训练，固定路由另需 `jobs:place` |
+| `listTrainingJobs` | `zenith job list` | `jobs:read` | 查看训练任务列表 |
+| `getTrainingJob` | `zenith job status` | `jobs:read` | 查看任务状态 |
+| `getTrainingJobById` | `zenith job status` | `jobs:read` | 按平台 ID 查看任务状态 |
+| `getTrainingJobLogs` | `zenith job logs` | `jobs:read` | 查看训练日志 |
+| `getTrainingJobLogsById` | `zenith job logs` | `jobs:read` | 按平台 ID 查看训练日志 |
+| `getTrainingJobReplicas` | `zenith job status` | `jobs:read` | 查看训练副本 |
+| `getTrainingJobReplicasById` | `zenith job nodes` | `jobs:read` | 按平台 ID 查看训练节点 |
+| `cancelTrainingJob` | 仅 API | `jobs:cancel` | 按厂商和任务 ID 取消 |
+| `cancelTrainingJobById` | `zenith job cancel` | `jobs:cancel` | 按平台 ID 取消 |
+| `cancelTrainingJobCreation` | 仅 API | `jobs:cancel` | 请求取消尚未确认的创建操作 |
+| `getTrainingMetrics` | `zenith job status` | `jobs:read` | 查看训练利用率 |
+| `getTrainingMetricsById` | `zenith job metrics` | `jobs:read` | 按平台 ID 查看训练利用率 |
+
+### 存储与数据集
+
+| 操作名 | 相关命令 | 接口权限 | 用途 |
+| --- | --- | --- | --- |
+| `listMyMountDisks` | `zenith storage list` | `storage:read` | 查看已分配的挂载盘 |
+| `getMyInstanceMountsById` | `zenith devbox mounts` | `instances:read` + `storage:read` | 按平台 ID 核对挂载，也可用 `zenith storage mounts` |
+| `getMyInstanceMounts` | 仅 API | `instances:read` + `storage:read` | 按厂商和实例 ID 核对挂载 |
+| `listMyBucketMounts` | `zenith storage bucket-mounts` | `storage:read` | 查看存储桶挂载授权 |
+| `listMyObjectSources` | `zenith storage sources` | `storage:read` | 查看对象访问来源 |
+| `listMyObjects` | `zenith storage objects` | `storage:read` | 列出授权范围内的对象 |
+| `presignMyObjectUpload` | `zenith storage upload-presign` | `storage:write` | 申请单个对象上传链接 |
+| `issueMyBucketSts` | `zenith storage sts` | `storage:read` + `storage:write` + `storage:sts` | 签发桶或目录临时凭据 |
+| `listDatasets` | `zenith datasets list` | `datasets:read` | 列出可见数据集 |
+| `getDataset` | `zenith datasets get` | `datasets:read` | 读取数据集信息 |
+| `listDatasetFiles` | `zenith datasets files` | `datasets:read` | 列出数据集文件 |
+| `readDatasetFile` | `zenith datasets read` | `datasets:read` | 读取数据集文件 |
+| `writeDatasetFile` | `zenith datasets write` | `datasets:write` | 写入数据集文件 |
+| `createDatasetDirectory` | `zenith datasets mkdir` | `datasets:write` | 新建数据集目录 |
+| `renameDatasetFile` | `zenith datasets rename` | `datasets:write` | 重命名数据集文件 |
+| `deleteDatasetFile` | `zenith datasets delete` | `datasets:write` | 删除数据集文件 |
+| `getMyProjectStoragePaths` | `zenith projects storage-paths` | `storage:read` | 读取项目挂载路径偏好 |
+| `setMyProjectStoragePath` | `zenith projects set-storage-path` | `storage:configure` | 保存项目挂载路径偏好 |
+
+### 机器权限与公钥
+
+| 操作名 | 相关命令 | 接口权限 | 用途 |
+| --- | --- | --- | --- |
+| `getMyMachineCliDefaults` | 仅 API | `cli-permissions:read` | 读取 CPU 和 GPU 默认策略 |
+| `setMyMachineCliDefault` | 仅 API | `cli-permissions:write` | 保存同类机器默认策略 |
+| `listMyMachineCliPolicies` | 仅 API | `cli-permissions:read` | 查找已初始化身份的机器 |
+| `getMyMachineCliPolicy` | 仅 API | `cli-permissions:read` | 查看单机策略 |
+| `setMyMachineCliPolicy` | 仅 API | `cli-permissions:write` | 保存单机覆盖 |
+| `getMySshAccess` | 仅 API | `ssh:read` | 按厂商和实例 ID 查询 SSH 地址 |
+| `getMySshAccessById` | `zenith devbox get` | `ssh:read` | 用 `--details` 查询 SSH 地址 |
+| `listMyPublicKeys` | 仅 API | `ssh-keys:read` | 列出已登记的公钥 |
+| `registerMyPublicKey` | 仅 API | `ssh-keys:write` | 登记个人公钥 |
+| `getMyPublicKey` | 仅 API | `ssh-keys:read` | 查看单个公钥 |
+| `deleteMyPublicKeyRegistration` | 仅 API | `ssh-keys:write` | 删除平台公钥登记 |
+| `requestMyPublicKeyInjection` | 仅 API | `ssh:inject` | 按厂商和实例 ID 请求注入 |
+| `requestMyPublicKeyInjectionById` | 仅 API | `ssh:inject` | 按平台 ID 请求注入 |
+| `getMyPublicKeyInjectionStatus` | 仅 API | `ssh-keys:read` | 按厂商和实例 ID 查询注入结果 |
+| `getMyPublicKeyInjectionStatusById` | 仅 API | `ssh-keys:read` | 按平台 ID 查询注入结果 |
+
+### 实验、外部服务与回执
+
+| 操作名 | 相关命令 | 接口权限 | 用途 |
+| --- | --- | --- | --- |
+| `listTrackingProjects` | `zenith tracking projects list` | `experiments:read` | 查看实验项目 |
+| `getTrackingProject` | `zenith tracking projects get` | `experiments:read` | 查看实验项目详情 |
+| `listTrackingRuns` | `zenith tracking runs list` | `experiments:read` | 列出实验运行记录 |
+| `getTrackingRun` | `zenith tracking runs get` | `experiments:read` | 查看单次实验 |
+| `getTrackingRunHistory` | `zenith tracking runs history` | `experiments:read` | 读取实验历史指标 |
+| `getTrackingRunMedia` | `zenith tracking runs media` | `experiments:read` | 读取实验媒体 |
+| `listExternalServices` | `zenith service list` | `jobs:read` | 列出已登记的外部服务 |
+| `getExternalService` | `zenith service describe` | `jobs:read` | 查看服务支持的操作 |
+| `issueExternalServiceToken` | `zenith service call` | `jobs:read` | 为本人任务申请短期服务凭据 |
+| `getMyOperation` | `zenith operations get` | `operations:read` | 按操作号查询回执 |
+| `findMyOperationByKey` | `zenith operations recover` | `operations:read` | 用原幂等键恢复回执 |
+
+旧版手动挂载接口 `attachStorageAndRestart`、`configureStoppedInstanceMounts` 和单对象下载签名接口 `presignMyObjectDownload` 已撤出个人 API。请在控制台调整挂载或下载文件。需要脚本下载且具备相应读写授权时，可使用存储桶临时凭据。

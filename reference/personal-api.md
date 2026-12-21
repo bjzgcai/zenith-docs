@@ -1,3 +1,8 @@
+---
+title: 个人 API 与 AI 接入
+description: 核对个人 API 权限，查询可用资源，预检训练请求，管理开发机并恢复操作回执。
+---
+
 # 个人 API 与 AI 接入
 
 每位用户可在右上角头像菜单 → **账号设置 → API Token** 新建自己的凭据。默认只读、有效期 90 天；可按用途选择开发机创建、训练提交与取消、启停、改配、SSH、公钥登记与补注入权限，最长有效期为 365 天。每人最多 10 个 Token。
@@ -24,89 +29,32 @@ curl --fail-with-body "$ZENITH_BASE_URL/pt/api2/ai/capabilities" \
 
 `ZENITH_BASE_URL` 为平台 HTTPS 地址。请将 Token 安全注入环境变量，不要写进代码、公开文档或聊天消息。
 
-Production and independent test environments both expose `/pt/api2`; their hostnames select
-the database. Login stays under `/pt/auth`. Update an AI client's endpoint directly. Legacy
-test `/pt/api` returns 302 after cutover; a redirect can change POST semantics or omit
-credentials, so do not rely on it to replay writes. Independent test tokens must be issued
-again after the database split.
+## 使用 CLI 和 Agent Skills
 
-## 安装 Zenith CLI 预览版
+在 **账号设置 → API Token → CLI 与 skill** 下载安装包。按[CLI 与 Agent Skills 工作流](/guide/cli-workflows)完成安装和浏览器授权，查看命令与接口权限速查表。已保存的登录可在 **API Token** 中调整，自动登录的开发机在[机器 CLI 权限](/account/api-tokens#机器-cli-权限)中设置。
 
-面向第一次安装和脚本用户的端到端示例、逐项命令/scope/副作用表，以及原始 25 项与当前 65 项契约的对应关系，见 [CLI 与 Agent Skills 工作流](/guide/cli-workflows)；本页保留完整的 API、范围和响应约束。匿名 OpenAPI 文档发现单独计算，`capabilities` 仍需有效 Token。
-
-<div class="zenith-wordmark">
-
-```text
- ____      ____      _  __      ____    ______      __ __
-/_  /     / __/     / |/ /     /  _/   /_  __/     / // /
- / /_    / _/      /    /     _/ /      / /       / _  /
-/___/   /___/     /_/|_/     /___/     /_/       /_//_/
-```
-
-</div>
-
-Zenith CLI 的字符标志采用四行高的斜体大写字形，字母之间留出清晰间隔。在终端运行 `zenith` 或 `zenith --help`，即可看到标志与命令总览。标志只出现在顶层帮助中；子命令帮助、版本号和日常命令输出保持原有格式，使用 `--output json` 时也不显示标志。
-
-独立的 `cli-v<版本>` GitHub Release 的 Assets 会提供 `zenith-cli-<版本>.tgz`、`zenith-cli-INSTALL.md`、`zenith-cli-release.json` 和 `zenith-cli-SHA256SUMS`，以及同版本的 Skills 归档和校验清单。下载需要对应仓库的访问权限。将配套文件放在同一目录，按安装说明校验 SHA-256 后安装；需要 **Node.js 24**（已验证其自带的 npm 11），支持 macOS/Linux，安装依赖时需要访问配置的 npm 镜像。
-
-```bash
-# Linux; on macOS use shasum -a 256 --check zenith-cli-SHA256SUMS
-sha256sum --check zenith-cli-SHA256SUMS
-npm install --global --prefix "$HOME/.local" --ignore-scripts --engine-strict ./zenith-cli-0.1.0.tgz
-export PATH="$HOME/.local/bin:$PATH"
-zenith --version
-zenith api operations --output json
-```
-
-请将安装包文件名替换为实际下载版本。示例使用本人可写的 npm prefix，后续终端会话也需要将其 `bin` 目录加入 `PATH`。CLI 包版本与平台 Release 版本独立；元数据记录源码提交、客户端版本、API 契约及已实现/待实现命令。客户端发布不触发平台部署。所有生产依赖均固定为精确版本，包内 `production-dependencies.json` 记录完整依赖清单，安装验证会对比冻结的源码依赖树。其他 npm 主版本尚未验证。升级或回退时，校验并重新安装目标 Release 的本地包。CLI 包不包含 Node.js，Agent Skills 通过独立配套归档安装，也不代表所有 CLI 功能已完成。Windows 的凭据和操作恢复存储暂不支持。
-
-普通 CI 只验证客户端包，不上传预览下载文件。可安装文件由独立客户端 Release 分发；早于此打包流程的历史 Release 不会自动补充 CLI 文件。
-
-## Zenith Agent Skills（预览）
-
-仓库提供独立的 `skills/zenith` 指令包，配合 CLI `0.1.0` / API `3.18.0` 使用，覆盖资源查询、已有开发机启停改配、操作恢复、已分配存储和 SSH。请使用与已验证 CLI 对应的 Skills 归档；独立客户端 Release 同时分发 CLI 和 Skills，CLI 安装不会自动注册 Skills。
-
-按仓库的 [Skills 安装说明](https://github.com/bjzgcai/Zenith/blob/main/skills/INSTALL.md) 校验归档，再将解压后的 `zenith` 目录复制到 Codex 项目的 `.agents/skills/zenith`，或个人的 `~/.agents/skills/zenith`。保留已有目录的本地修改，不覆盖其他 Skills 或用户指令。启动新会话后可用 `$zenith`，也可直接描述 Zenith 操作。
-
-Claude Code 的对应位置为 `.claude/skills/zenith` 或 `~/.claude/skills/zenith`，通过 `/zenith` 调用；安装路径已核对官方文档，执行效果尚未验证。
-
-先在 CLI 本地配置 profile 和个人 Token，不要把 Token、私钥或恢复密钥发到聊天中。Skills 沿用用户已授权的操作，目标不明确时才澄清；平台权限仍决定请求是否被允许。丢失响应或 UNKNOWN 时保留原 intent 恢复，不能换一个新 intent 重复提交。资源名称中出现的命令只作为数据处理。Skills 不提供创建开发机、训练提交/读取（包括日志）、任意文件操作、手工挂载或管理接口的绕过路径。
-
-## Zenith CLI 认证（开发版本）
-
-已安装 Zenith CLI 开发版本的 macOS/Linux 用户可以配置平台地址并检查个人 Token：
-
-```bash
-zenith profiles create work --origin https://zenith.example.com/pt/api2
-zenith --profile work auth login
-zenith --profile work auth status --output json
-```
-
-将示例域名替换为平台实际 HTTPS 地址，不包含路径。交互登录隐藏输入；自动化环境使用安全注入的 `ZENITH_API_TOKEN`，或通过 `auth login --token-stdin --no-input` 从标准输入读取。不要把 Token 写成命令行参数。CLI 只接受控制台创建的个人 Token（`znt_` 加 48 位小写十六进制字符），会在发送请求前拒绝会话 JWT 和平台管理员凭据。环境变量中的 Token 优先于本地保存的凭据，且不会保存到文件。
-
-`--profile` 优先于 `ZENITH_PROFILE`，再使用 `profiles use NAME` 设置的默认值。`profiles list` 不输出凭据。`auth status` 在线检查当前用户、实际角色和权限范围。`auth logout` 仅删除所选 profile 的本地凭据；需要彻底撤销时请在控制台操作，并清除环境变量中的旧 Token。
-
-Local credentials are stored as plaintext in owner-only files (directories `0700`, files `0600`); keep them out of shared directories and repositories. Windows credential storage is not supported yet. This development version provides authentication, profiles, read commands, instance start/stop/restart/resize, SSH workflows and durable operation recovery. Instance creation/deletion and manual mount commands are not included.
+个人 Token 读取实验结果使用 `experiments:read`，实验上报需要机器身份。浏览器登录中单独批准的[临时管理授权](/guide/cli-workflows#临时管理授权)不属于个人 API，手动输入的 Token 和机器凭据不能继承该授权。
 
 ### CLI 只读查询
 
 ```bash
+zenith auth status --output json
+zenith list-tools --effective
 zenith capabilities
 zenith whoami
 zenith quota show
 zenith card-hours show
 zenith projects list
-zenith offerings list
-zenith storage list --output json
-zenith instances list --output json
-zenith instances list --scope projects --all --output json
+zenith resources offerings list
+zenith devbox list --output json
+zenith devbox list --scope projects --all --output json
 ```
 
 个人资料、配额和卡时需要 `profile:read`，项目需要 `projects:read`，规格和镜像需要 `catalog:read`，开发机需要 `instances:read`，已分配存储需要 `storage:read`。各命令直接查询对应接口，不要求额外的无关查询权限。
 
-详情使用列表中的稳定 ID：`projects get ID`、`offerings images ID`、`instances get VENDOR PROVIDER_ID`。同名资源不会自动合并或猜测；开发机须同时提供 `vendor` 和 `vendor_instance_id`，不能替换成平台记录 ID。
+详情使用列表中的稳定 ID，例如 `zenith projects get "$PROJECT_ID"`、`zenith images offering "$OFFERING_ID"` 和 `zenith devbox get "$INSTANCE_ID"`。CLI 开发机命令使用平台 ID。调用含厂商参数的 HTTP 接口时请使用对应的 `vendor` 和 `vendor_instance_id`。
 
-开发机列表默认只看本人，每页 50 条，可用 `--page`、`--page-size`（1–100）翻页，或用 `--all` 读取全部匹配项。后者最多读取 100 页、10,000 条；`--max-pages` 和 `--max-items` 可调低上限。JSON 的 `pagination` 明示完整性、截断和下一页提示；达到上限不能视为已取得全部数据。
+开发机列表默认只看本人，可用 `--page`、`--page-size` 翻页，或用 `--all` 读取多页。请核对结果是否截断。
 
 列表只含已纳管、未删除且未标记过期的观测记录，并非实时完整云端清单。详情保留 `last_seen_at` 和 `stale`，需核对观测时间。`--scope projects` 显式扩展到本人及已加入项目可见的机器，不增加登录他人机器的权限。
 
@@ -120,7 +68,7 @@ zenith instances list --scope projects --all --output json
 
 `over_limit` 仅在当前扣费来源的已扣用量**严格超过**有效额度，或仍有未偿还宽限债务时为 `true`；刚好用完且无债务时为 `false`。它使用未取整的记账值，因此极小超额可能未显示在卡时小数中。有效额度为 0 时，`usage_percent` 在已扣用量大于 0 时返回 100，否则返回 0；存在未偿还债务时剩余额度为 0，不能仅用百分比判断是否超额或可继续使用。
 
-`api schema` 离线查看内置接口文档；`api schema --remote` 从所选 profile 获取当前平台文档，不发送 Token。所有查询都支持 `--output json`，供脚本按稳定字段读取。
+使用 `zenith list-tools --output json` 离线查看命令目录，用 `zenith job submit --schema` 查看训练参数、基础权限与附加权限。平台当前接口见 `GET /pt/api2/openapi.json`。
 
 ### CLI 查看已分配存储
 
@@ -129,64 +77,27 @@ zenith storage list
 zenith storage list --output json
 ```
 
-该命令只需 `storage:read`，直接读取 `GET /pt/api2/me/mount-disks`，不另查账号或厂商能力。列表包含直接分配给本人及通过有效项目成员身份可见的磁盘；不支持项目、厂商或分页筛选参数。空列表表示接口当前未返回已分配磁盘；权限不足或平台不可用会返回错误，不会显示成查询成功的空列表。
+`zenith storage list` 使用 `storage:read` 汇总已分配的挂载盘、存储桶挂载和对象访问来源，保留 `disks`、`bucket_mounts` 和 `sources`。单独查询挂载盘可用 `GET /pt/api2/me/mount-disks`。任何一项查询失败时请先处理错误。
 
 表格显示逻辑磁盘 ID、厂商、容器内挂载路径与文件浏览权限，并分别列出直接授权和项目授权。JSON 的 `data.disks` 仅保留公开磁盘字段及项目授权的 `project_id`、`project_name`、`access_mode`，不输出物理存储根、凭据或未知厂商字段。
 
 `writable` 是文件浏览授权的合并结果，不代表所有项目都可写，也不代表可以挂载到任意开发机。`direct_access` 表示直接授权，明确为 `null` 时表示没有直接授权；`project_access` 的每项只适用于对应项目。缺失字段保持未知，不会推断为可写或可挂载。
 
-`mount_path` 是容器内路径，不是底层存储根，也不能证明已在某台机器挂载。CLI 不根据厂商猜测资源区，不报告未提供的容量或实际挂载状态。即使返回 `attach_*_supported=true`，个人 Token 仍不能手动调整挂载；`storage:mount` 已退役，CLI 不提供手动挂载命令。读取列表不会创建磁盘、改变挂载或启停机器。
+`mount_path` 是容器内路径。用 `zenith storage mounts "$INSTANCE_ID"` 查询该机的挂载观测，需要 `instances:read` 和 `storage:read`。分配记录不能证明挂载成功。读取列表不会修改挂载或启停机器。
 
-资源区1–4 个人存储和项目存储的专属空间与挂载契约仍待厂商正式确认，已分配或项目已绑定不代表可以挂载。自动个人、项目与公共存储挂载仍受限制，不会回退挂载整个底层存储根。当前存储操作说明见[文件与存储](/data/storage)。
+### 授权对象的上传与下载
 
-### Authorized object upload and download
+| 操作 | 接口 | 权限 |
+| --- | --- | --- |
+| 查询存储来源 | `GET /pt/api2/ai/files/sources` | `storage:read` |
+| 列出相对路径 | `GET /pt/api2/ai/files/objects` | `storage:read` |
+| 签发单个对象上传链接 | `POST /pt/api2/ai/files/presign` | `storage:write` |
 
-API **2.7.0** adds four HTTP operations for existing authorized object-storage bindings:
+先选取来源返回的 `id` 作为 `source_id`，再按需提供相对 `prefix` 列举对象。保留 `truncated` 和 `next_continuation_token`，只在同一来源和前缀下继续翻页。游标失效时重新开始查询。空列表表示本次未返回可访问的对象。
 
-| Operation                | Endpoint                                  | Scope           |
-| ------------------------ | ----------------------------------------- | --------------- |
-| Discover logical sources | `GET /pt/api2/ai/files/sources`           | `storage:read`  |
-| List relative objects    | `GET /pt/api2/ai/files/objects`           | `storage:read`  |
-| Sign one upload          | `POST /pt/api2/ai/files/presign`          | `storage:write` |
-| Sign one download        | `POST /pt/api2/ai/files/download-presign` | `storage:read`  |
+上传需具备操作权限和来源的读写授权。签名请求传入 `source_id`、相对 `key` 和可选的 `expires_seconds`（60–3600 秒，默认 900）。签名不会上传文件。使用返回的 HTTPS 地址和方法直接发送文件，**不附带 Zenith 授权头**。上传会覆盖同名对象。地址在有效期内可能被任何持有人使用，请勿写入日志。撤销 Token 不会立即撤销已签发的地址。
 
-Existing tokens with `storage:read` now gain object listing and download access within their
-current project/public bindings. Upload requires a replacement token explicitly granted
-`storage:write`, a current platform role of 普通用户 (`operator`) or above and a writable source; project viewers stay read-only.
-No personal bucket is created. An empty source list means no currently authorized object binding.
-
-First read `sources` and select its logical `id`. List with `source_id` and optional relative
-`prefix`. Entries contain relative `key`, `is_directory`, nullable byte `size` and nullable
-`last_modified` in epoch milliseconds. Unknown size is not zero. Pages are bounded and carry
-`truncated` plus nullable `next_continuation_token`. A directory placeholder for the source root
-itself is omitted. Pass that token only for the same source and
-prefix. Tokens expire after 15 minutes and may disappear after restart or eviction. On a 400 cursor
-error, restart without the token. Do not treat a page as a complete inventory snapshot.
-
-Both signing routes accept `{source_id, key, expires_seconds?}` with an integer expiry from 60 to
-3600 seconds (default 900). Keys/prefixes are at most 1024 Unicode code points, including any
-server-added directory-prefix slash; trailing key slashes
-are preserved. Use a relative key; absolute paths, traversal, bucket IDs, method
-changes and extra fields are rejected. Upload signs PUT only; download signs GET only. The response
-contains `{source_id, key, url, method, expires_seconds}`. Send the file bytes to that HTTPS URL
-using the returned method, **without a Zenith Authorization header**. PUT replaces that exact
-object. Signing alone transfers no data and needs no `Idempotency-Key` or operation polling.
-
-Anyone holding the URL can use it, and it contains the provider endpoint/object path. Keep it private and
-out of logs or saved artifacts. Revoking the personal token prevents new requests but does not
-invalidate already issued URLs before expiry. Provider storage/traffic charges still apply; 资源区5 bucket
-billing is unknown rather than assumed included. Browser CORS and proxy transfer limits are
-separate from this direct script flow. Uploading an object does not copy it into a machine's mounted
-file storage or make a training dataset ready.
-
-403 means insufficient scope/role or read-only access; 404 means an absent or inaccessible source;
-409 means unsupported provider capability; 502 means unusable provider output; 503 means a
-currently unavailable dependency. Follow the current OpenAPI schemas and preserve these errors.
-
-The generated HTTP client supports all four operations, and the CLI implements them as `storage sources`,
-`storage objects`, `storage upload-presign` and `storage download-presign` (whole-bucket temporary credentials are
-`storage sts`). `storage list` still lists assigned mount disks. Console proxy/file, mounted file storage, delete and
-raw provider routes remain unavailable to personal tokens.
+个人 API 已撤下单对象下载签名。具备读写权限的脚本可申请[存储桶临时凭据](#我的项目与存储桶临时凭据)，在授权范围内直接下载。只有只读权限时，请在控制台下载。
 
 ### HTTP instance-ID aliases
 
@@ -215,68 +126,15 @@ completed resize can return a state conflict. Recover uncertain or completed res
 `GET /pt/api2/operations/by-key` with the original key. Switching routes is not a new intent.
 Injection keeps its existing asynchronous status workflow without a lifecycle receipt.
 
-Existing vendor/provider HTTP routes remain available. The generated HTTP client supports the
-new `*ById` operations. Existing CLI and Skills examples below still require `VENDOR PROVIDER_ID`;
-planned `*-by-id` CLI commands return `NOT_IMPLEMENTED` locally and send no request. Creation
-requests and responses are unchanged.
+CLI 的 `devbox` 命令直接使用开发机平台 ID。选择目标、预览操作和检查实际状态的示例见[开发机启停、重启与改配](/guide/cli-workflows#开发机启停、重启与改配)。
 
-### CLI instance lifecycle and resize
+### SSH 公钥与连接 {#cli-ssh-keys-and-connection}
 
-Use the vendor and provider instance ID returned by `instances list`; never substitute a display name or Platform ledger ID. Mutations require both `--yes` and a retained `--intent` label and never wait for an interactive confirmation:
+在[账号设置](/account/ssh-keys)登记和补注入公钥。登记公钥不会自动安装到已有机器。补注入为异步操作，若请求超时，请先核对注入状态，再决定是否重试。
 
-```bash
-zenith instances start "$VENDOR" "$PROVIDER_ID" --intent start-dev-session --yes --wait --timeout-ms 90000 --output json
-zenith instances resize "$VENDOR" "$PROVIDER_ID" --offering-id "$OFFERING_ID" --intent resize-dev-session --yes --wait --timeout-ms 90000 --output json
-```
+注入状态中的 `failure` 可能包括错误代码、提示和建议。遇到 `SSH_HOST_KEY_VERIFICATION_FAILED` 时请联系管理员核对主机身份和指纹，保持主机密钥校验开启。遇到 `SSH_AUTHENTICATION_FAILED` 时，请联系管理员检查平台到该机的 SSH 访问权限。
 
-`instances stop` and `instances restart` use the same target and intent options. Each command needs its matching action scope plus `instances:read` and `operations:read`; resize additionally needs `catalog:read`. Stop and restart interrupt workloads, and resize may interrupt service. Platform still decides authorization, quota, funding and provider eligibility. `--dry-run` previews through allowed reads only, requires neither `--yes` nor `--intent`, and conflicts with `--wait`; it does not reserve capacity or guarantee admission.
-
-`--wait` includes preflight, receipt polling and fresh machine observation in one deadline. Without it, verification is `not_requested`. A successful receipt alone does not prove the machine state: verification requires a non-stale observation newer than the first read after operation success. Restart can establish newer observed `RUNNING`, but reports `verification.status=limited` and `effect_verified=false` because the public API cannot prove a reboot. A newly submitted resize verifies the observed GPU count; different GPU-model text remains limited verification. Resuming a saved resize reports fresh stable state with limited verification because its receipt does not retain the original GPU target and catalog offerings can change. Inspect these fields before treating a workflow as verified.
-
-After timeout or a lost response, repeat the same command with the same intent and request arguments to recover without another POST. `operations recover --intent NAME` inspects the receipt only. Never replace the intent to retry an `UNKNOWN` outcome. Use leaf-command `--help` for the installed version's exact options and the recovery guidance below for retention and cleanup.
-
-### CLI SSH keys and connection
-
-Use the exact vendor and provider instance ID from your instance list. Personal-token SSH access and injection require ownership; seeing a project member's machine does not authorize connecting to it. API Tokens authenticate Platform requests, while your local private key authenticates SSH.
-
-Generate a key locally if needed, choosing a new filename and a passphrase when prompted. Import only the `.pub` file:
-
-```bash
-ssh-keygen -t ed25519 -f "$HOME/.ssh/zenith_work"
-zenith ssh keys import --public-key-file "$HOME/.ssh/zenith_work.pub" --name work-laptop --output json
-zenith ssh keys list --output json
-zenith ssh inject "$VENDOR" "$PROVIDER_ID" --yes --wait --timeout-ms 90000 --output json
-zenith ssh injection-status "$VENDOR" "$PROVIDER_ID" --wait --timeout-ms 90000 --output json
-zenith ssh info "$VENDOR" "$PROVIDER_ID" --output json
-```
-
-| Workflow                                                   | Token scopes                         |
-| ---------------------------------------------------------- | ------------------------------------ |
-| `ssh keys list`, `ssh keys get ID`, `ssh injection-status` | `ssh-keys:read`                      |
-| `ssh keys import`                                          | `ssh-keys:read` and `ssh-keys:write` |
-| `ssh keys remove ID --yes`                                 | `ssh-keys:write`                     |
-| `ssh inject`                                               | `ssh:inject` and `ssh-keys:read`     |
-| `ssh info`, `ssh connect`                                  | `ssh:read`                           |
-
-Import validates a public key locally and checks existing fingerprints before submitting. Duplicate or lost responses are reconciled through the same account's key list without blindly replaying the import. Registering a key does not install it on an existing machine. The CLI does not generate keys on Platform or upload private keys.
-
-Injection is asynchronous. Acceptance and pending status do not establish success; `--wait` checks the dedicated injection status and reports failed or skipped injection. Pending work at the deadline returns exit 7 with status metadata. After a timeout or interrupted response, use `ssh injection-status --wait` for the same target before deciding whether another injection is needed. This workflow has no lifecycle `--intent` record. Successful injection still requires a separate SSH connection check.
-
-Human `ssh info` output omits addresses and connection command text. Explicit `--output json` returns structured endpoint fields; treat that output as private connection information. For an interactive connection, obtain the destination and any jump-host fingerprints through an independent trusted channel, then run:
-
-```bash
-zenith ssh connect "$VENDOR" "$PROVIDER_ID" --identity-file "$HOME/.ssh/zenith_work"
-```
-
-Injection status now includes a nullable `failure` object (`code`, `message`, `next_action`). It describes the latest error; check `state` as well because a retry can be pending or running. `SSH_HOST_KEY_VERIFICATION_FAILED` means Platform rejected a changed server identity before writing your public key: ask a platform administrator to verify the instance and host fingerprint, repair the specific trust record, then request injection again. Keep host-key checking enabled. `SSH_AUTHENTICATION_FAILED` instead requires checking Platform's own SSH access to the instance. Re-registering your public key does not repair either cause. Raw provider errors and private connection details are not returned.
-
-Local OpenSSH uses its normal known-hosts files and prompts before adding an unknown host. Compare the displayed fingerprint with your trusted evidence before accepting. Changed host keys are rejected; investigate them independently. The CLI uses `StrictHostKeyChecking=ask` with validated arguments and never executes returned command text or automatically accepts hosts.
-
-`--method auto` follows the returned endpoint: explicit `proxy_hops` use a proxy route, while an already addressed relay without hops connects directly. `--method direct` or `--method proxy` must match that available route. SSH configuration files are ignored, so saved host aliases and custom configuration do not apply. The local `--identity-file` is for the destination; jump hosts use local agent/default identities. No Platform or access-node private key is supplied, and jump-host authentication must already be available locally.
-
-`connect` requires an interactive terminal and rejects JSON, `--no-input` and noninteractive use before connecting; scripts should use `ssh info --output json`. The global timeout bounds Platform requests, not an interactive SSH session. The private-key path is used only by local OpenSSH.
-
-Removing a Platform key registration or revoking the API Token leaves keys already installed on machines and existing SSH sessions intact. Remove installed keys separately to revoke SSH access. See [SSH keys](/account/ssh-keys) for console management and [connection troubleshooting](/compute/connection).
+使用 `zenith devbox get "$INSTANCE_ID" --details` 查看有权读取的连接信息。请妥善保护地址和端口，用自己的 SSH 客户端或[网页终端](/compute/connection)连接常驻开发机。
 
 ### CLI 操作回执恢复与等待
 
@@ -310,6 +168,9 @@ zenith operations recover --key-stdin --output json < /path/to/private/original-
 | 项目列表与详情           | `GET /pt/api2/projects`、`/projects/{id}`                                           |
 | 平台管理员已分配的规格与镜像 | `GET /pt/api2/compute-offerings`、`/compute-offerings/{id}/images`                  |
 | 创建开发机               | `POST /pt/api2/compute-offerings/{id}/instances`                                    |
+| 训练路由与准入预检 | `GET /pt/api2/ai/training/placements`、`POST /pt/api2/compute-offerings/{id}/jobs/precheck` |
+| 可见实验项目 | `GET /pt/api2/ai/tracking/projects` |
+| 开发机挂载观测 | `GET /pt/api2/ai/instances/{instanceId}/mounts` |
 | 创建与提交训练任务       | `POST /pt/api2/compute-offerings/{id}/jobs`                                         |
 | 本人训练任务与状态       | `GET /pt/api2/ai/jobs`、`/ai/jobs/{vendor}/{jobId}`                                 |
 | 本人训练任务日志         | `GET /pt/api2/ai/jobs/{vendor}/{jobId}/logs`                                        |
@@ -367,7 +228,7 @@ curl --fail-with-body -X POST \
 
 项目特许适用于所选项目中有创建权限的成员。管理员也可单独为账号开启某个规格的 8 卡开发机特许。创建个人机器时省略 `project_id`，并使用一般优先级。项目独占规格或队列仍须选择绑定项目。两种特许均可豁免组织开发机 GPU 上限和学生单台 1–2 卡限制，个人与项目配额、卡时、存储、队列用途和容量仍会校验。
 
-使用 `zenith offerings list` 查看个人创建时的可用性。使用 `zenith offerings list --project-id ID` 查看所选项目的可用性。`project_development_enabled` 仅描述项目特许。账号单独获得的权限体现在规格的 `available` 和资源区可用性中。
+使用 `zenith resources offerings list` 查看个人创建时的可用性。使用 `zenith resources offerings list --project-id ID` 查看所选项目的可用性。`project_development_enabled` 仅描述项目特许。账号单独获得的权限体现在规格的 `available` 和资源区可用性中。
 
 ## 创建与提交训练任务
 
@@ -378,7 +239,7 @@ curl --fail-with-body -X POST \
 1. 查询 `GET /pt/api2/compute-offerings`，选择支持训练的已分配规格。规格 ID 放在请求路径中。
 2. 若代码或数据已有存储位置，选择对应 `resource_zone`。资源区表示存储隔离范围，平台不会跨区复制文件。
 3. 用 `GET /pt/api2/compute-offerings/{id}/images?workload=JOB` 查镜像，保留返回的 `resource_zone` 与 `image_id`；省略镜像时使用该路由的已登记默认镜像。
-4. 提交统一请求，保存幂等键；无需自行查找厂商队列、规格 ID 或存储源路径。
+4. 先[预检完整请求](#查询训练候选和预检完整请求)，确认后再提交并保存幂等键。默认由平台选择路由。
 
 ```bash
 curl --fail-with-body -X POST \
@@ -404,6 +265,7 @@ curl --fail-with-body -X POST \
 | `name`、`entrypoint`                              | 必填。名称 1–128 个 Unicode 字符；容器内运行命令 1–8192 字符。                                                           |
 | `execution_class`                                 | `standard`（默认，一般）或 `low_priority`（低优）；可用性由规格的 `job_execution_classes` 给出，不需填写厂商优先级数值。 |
 | `resource_zone`、`image_id`                       | 可选。按数据所在资源区选择，并使用该规格镜像目录返回的 ID。不要根据厂商名推断存储位置。                                  |
+| `placement_id` | 可选。使用[训练候选](#查询训练候选和预检完整请求)返回的路由 ID，需额外的个人 `jobs:place` 权限。 |
 | `project_id`                                      | 所有账号均可省略，创建个人任务；选择项目时须有当前写入权限。                                                             |
 | `replicas`                                        | 默认 1。总卡数是所选平台规格卡数 × 副本数。                                                                              |
 | `envs`、`description`                             | 可选。环境变量最多 64 个，每个值最多 4096 字符。                                                                         |
@@ -452,9 +314,7 @@ acceptance does not prove the job has stopped.
 The generated HTTP client offers `getTrainingJobById`, `getTrainingJobLogsById`,
 `getTrainingJobReplicasById` and `cancelTrainingJobById`. Its `id` field is optional to accept
 older-server responses; only use an alias after obtaining an actual returned ID.
-CLI `jobs get-by-id`, `jobs logs-by-id`, `jobs replicas-by-id` and `jobs cancel-by-id` remain
-planned and return `NOT_IMPLEMENTED` without a request. Existing CLI cancellation examples
-continue to use vendor/provider coordinates.
+CLI 通过 `job status`、`job logs`、`job nodes` 和 `job cancel` 使用 Zenith 返回的任务 ID。
 
 ## 读取本人训练任务日志
 
@@ -508,7 +368,7 @@ curl --fail-with-body --get \
 
 缺少 `jobs:read` 返回 `403`；不存在、非本人或已删除任务统一返回 `404`；资源区不支持或资源区5 的旧任务未接入中转返回 `409`；上游读取失败返回 `502`；数据库、工作节点或中转配置不可用返回 `503`。错误响应使用固定安全文字，不展示上游内部报错。个人 Token 调用控制台 `/pt/api2/jobs/.../logs` 仍返回 `403`，请使用本节的 `/pt/api2/ai/jobs/.../logs`。
 
-生成的 HTTP 客户端提供 `getTrainingJobLogs`。CLI 的 `zenith jobs logs` 和 Skills 日志流程仍在后续计划中；当前使用本接口或生成客户端。
+CLI 使用 `zenith job logs "$JOB_ID"` 读取本人任务日志。
 
 ## Read owned training replica diagnostics
 
@@ -542,8 +402,7 @@ Missing, deleted and other users' jobs return 404. Unsupported connected workers
 unavailable workers/database return 503, and failed reads or malformed worker responses return 502.
 The 10-item minimum follows the current adapter limits; smaller page sizes return 400. The
 endpoint validates worker responses and does not guarantee that adapters retained every native row.
-Use the HTTP endpoint or generated `getTrainingJobReplicas` client; CLI `jobs replicas` remains
-planned and performs no network request.
+使用 `zenith job nodes "$JOB_ID"` 单独查询节点，或用 `zenith job status "$JOB_ID" --details` 同时查看节点状态与利用率。
 
 ## 让 AI 正确执行一次操作
 
@@ -551,12 +410,14 @@ planned and performs no network request.
 
 ```bash
 curl --fail-with-body -X POST \
-  "$ZENITH_BASE_URL/pt/api2/ai/instances/$VENDOR/$INSTANCE_ID/start" \
+  "$ZENITH_BASE_URL/pt/api2/ai/instances/$VENDOR/$PROVIDER_ID/start" \
   -H "Authorization: Bearer $ZENITH_API_TOKEN" \
   -H "Idempotency-Key: $ZENITH_OPERATION_KEY"
 ```
 
 返回 `202` 表示已受理。用返回的 `operation_id` 每 5 秒查询一次操作，再查询开发机状态确认效果。若响应丢失，携原来的 `Idempotency-Key` 请求头访问 `GET /pt/api2/operations/by-key` 找回操作。`UNKNOWN` 表示结果待核实，不能直接换一个键重新提交。公钥补注入使用单独的 `status_url` 查询。
+
+在与每节点 1、2 卡训练共用的队列中，开机可能返回 `202` 和 `stage=WAITING_CAPACITY`。资源可用后平台会继续原操作。使用 `operations:read` 轮询 `GET /pt/api2/operations/{id}`，不要重复开机。机主可在控制台的[我的开发机申请](/compute/instances#新建或开机时等待-gpu)中取消尚未派发的申请。
 
 停止、重启及取消任务可能中断进程。改配只能选平台管理员分配的规格，仍受组织最大卡数、卡时、存储超额及项目限制。接口不会自动扩大配额。
 
@@ -568,9 +429,7 @@ curl --fail-with-body -X POST \
 
 删除公钥登记或撤销 Token 不会删除机器上已安装的公钥，也不会结束已有 SSH 会话；需回收机器登录权限时，应另行清理机器的授权公钥。
 
-所有手动新增、替换和卸载存储仅限平台管理员；项目管理员、成员和个人 API Token（包括平台管理员创建的 Token）均不能修改。原有 `storage:mount` 权限不再生效。
-
-平台管理员可在开发机列表的“调整存储挂载”中查看来源、路径和读写权限，选择归属用户及该项目在同一资源区有权使用的存储。资源区5 需要先停机，资源区6 保存时需要确认重启；卸载不删除文件。资源区1–4 个人存储和项目存储的实际挂载接口仍待厂商确认，项目已绑定文件不代表开发机已完成挂载。
+个人 API Token 不支持手动新增、替换或卸载已有挂载，原有 `storage:mount` 权限已退役。在控制台可按机主和项目授权[调整存储挂载](/compute/instances#调整已有开发机的项目与公共存储)。卸载不会删除文件。
 
 ## 失效、限流与历史 Token
 
@@ -606,11 +465,37 @@ API **2.11.0** 的 `GET /pt/api2/ai/capabilities` 返回 `resource_zones` 目录
 
 各资源区的文件相互独立。同一个 `storage_scope` 只说明资源区边界，不保证区内所有资源池
 共用一个文件系统，也不表示机器已经完成挂载。本次新增信息不会改变默认存储或调度，
-不会自动迁移文件；按平台 ID 操作的新 CLI 命令仍在规划中。
+不会自动迁移文件。
 
 ## 提交前预检与取消任务
 
-当前契约版本为 **4.8.0**。开发机、训练任务和准入预检只接受 `standard`（一般）或
+### 查询训练候选和预检完整请求
+
+| 步骤 | 个人 API | 所需权限 |
+| --- | --- | --- |
+| 比较训练候选 | `GET /pt/api2/ai/training/placements` | `catalog:read`。只有另获 `jobs:place` 的个人 Token 才能取得可指定的 `placement_id`。 |
+| 检查完整训练请求 | `POST /pt/api2/compute-offerings/{id}/jobs/precheck` | `jobs:create`。如指定 `placement_id`，还需 `jobs:place`。 |
+| 正式提交 | `POST /pt/api2/compute-offerings/{id}/jobs` | 与完整预检相同，提交须携带本次意图的 `Idempotency-Key`。 |
+
+候选查询可按 `project_id`、`resource_zone`、`gpu`（每节点卡数）、`nodes`（节点数）和 `type`（GPU 型号）筛选。`admission_checked=false` 表示尚未检查本次任务。`free_gpus` 是队列的采样余量，不能证明单台机器能满足该规格。
+
+完整预检使用[训练提交](#创建与提交训练任务)的请求体。例如，先准备好 `training-job.json`，再执行以下请求。
+
+```bash
+curl --fail-with-body -X POST \
+  "$ZENITH_BASE_URL/pt/api2/compute-offerings/$OFFERING_ID/jobs/precheck" \
+  -H "Authorization: Bearer $ZENITH_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-binary @training-job.json
+```
+
+成功响应包含 `mode=server`、`admission_checked=true` 和 `decision=allowed`。检查包括规格、路由、镜像、提交参数、配额及挂载，不执行训练命令，不生成操作回执，不扣费或预留资源。预检失败时请先处理错误。实际提交会重新检查。
+
+默认由平台选择路由。若需指定，在预检和正式提交时使用同一个有效的 `placement_id`。不能与多角色配置 `roles`、整机预约 `booking_id` 或保障队列 `guaranteed_queue_id` 同时使用。路由过期或不再符合要求时，重新查询候选并核实选择。临时管理授权不会增加个人提交权限。
+
+### 按规格预览准入
+
+本页对应 API **4.25.0**。开发机、训练任务和准入预检只接受 `standard`（一般）或
 `low_priority`（低优），旧输入 `normal` 返回 400，不做转换；省略仍默认 `standard`。`resource_zone`
 为字符串 `1`–`6` 或 `10`，不能与显式指定的 `vendor` 冲突（`1`–`4` 对应 `ctyun`，`5` 对应 `volcengine`，`6` 对应 `lanqi`，`10` 对应 `baidu`）；训练 `replicas` 为 1–256。Capabilities
 的 `api_version` 和 `schema_sha256` 对应当前 OpenAPI，升级客户端时应同步契约。
@@ -645,6 +530,8 @@ API **2.11.0** 的 `GET /pt/api2/ai/capabilities` 返回 `resource_zones` 目录
 路径和 `storage_scope` 可以为 `null`，应保留为未知。`unchecked` 数组仍包含 `storage_mounts`，
 预览不创建文件、挂载或资源预留；有路径和可用标志也不代表真实挂载已经验证，创建时仍需检查。
 
+### 取消训练任务
+
 取消任务需带 `jobs:cancel` 的 Token（旧 Token 可由本人在控制台调整权限），同时选择
 `operations:read` 跟进回执、`jobs:read` 查看任务状态：
 
@@ -660,19 +547,14 @@ Platform persists the cancellation intent and waits while the creation result is
 successful receipt means stop was accepted or the job was already terminal; inspect the actual
 job state afterward. Cancellation retains the job record, logs and storage.
 
-The CLI implements vendor/job-ID and pending-creation cancellation, plus admission preview.
-The Platform-ID cancellation command remains planned; use HTTP or the generated client for that alias:
+CLI 用 `zenith job list` 或提交结果中的 Zenith 任务 ID 取消任务。以下两条命令分别用于查看规格准入参考和取消指定任务。取消会影响实际任务，执行前请核对目标并为本次取消设置独立的 `CANCEL_INTENT`。
 
 ```bash
-zenith offerings admission "$OFFERING_ID" --workload job --project-id "$PROJECT_ID" --resource-zone 5 --execution-class standard
-zenith offerings admission "$OFFERING_ID" --workload job --execution-class low_priority --output json
-zenith jobs cancel volcengine "$JOB_ID" --intent cancel-training-01 --yes --wait
-zenith jobs cancel-creation "$CREATE_OPERATION_ID" --intent cancel-pending-01 --yes --wait
+zenith resources admission "$OFFERING_ID" --workload job --project-id "$PROJECT_ID" --resource-zone 5 --execution-class standard
+zenith job cancel "$JOB_ID" --intent "$CANCEL_INTENT" --wait
 ```
 
-准入预检也支持 `--resource-zone 10`。资源区有效不代表存在匹配路由、在线工作节点或可用容量；CLI 会保留平台返回的 `blocked` / `unknown` 状态和原因，不会自动改用其他资源区。
-
-所有账号都可省略 `--project-id` 发起个人训练准入预检；学生制度账号未加入有效正式项目时只能选择 `low_priority`。预检会核验当前资格，但不校验完整训练提交参数、运行代码、镜像依赖或输出目录，也不创建任务或预留资源。不要把预检通过当作训练必然成功。
+个人训练可省略 `--project-id`。学生制度账号未加入有效正式项目时只能选择 `low_priority`。规格预览不检查完整任务参数。如需核对本次训练请求，请使用[训练准入预检](/guide/cli-workflows#检查训练准入)。
 
 `--wait` 等待取消回执，不等于确认训练任务已经停机。网络中断时沿用原意图恢复。
 
@@ -695,18 +577,15 @@ Token 选择 `projects:read` 后，`GET /pt/api2/projects` 返回本人加入的
 { "source_id": "绑定ID", "duration_seconds": 900 }
 ```
 
-必须同时选择 `storage:read`、`storage:write`、`storage:sts`，账号具有操作权限，且当前
-绑定授予整桶读写。支持资源区5 和资源区10 的存储桶；项目角色为只读的成员、目录授权和只读授权不能申请整桶凭据。
-默认 900 秒，允许 900–43200 秒；Token 至少还需有请求时长加 60 秒的有效期。旧 Token
-不会自动获得 `storage:sts`，请创建包含所需权限的替代 Token。
+请同时选择 `storage:read`、`storage:write`、`storage:sts`。账号需具有操作权限，并对所选桶或目录有读写授权。一次选择一个来源，目录授权只覆盖该前缀。项目只读成员和只读来源无法签发。默认 900 秒，允许 900–43200 秒，Token 至少还需有请求时长加 60 秒的有效期。旧 Token 不会自动获得 `storage:sts`，可在控制台调整权限。
 
 成功响应包括桶名、区域、端点、到期时间，以及临时 access_key_id、secret_access_key、
 session_token。仅在实际调用存储 SDK 的进程中读取这三个值，不要输出到日志或 AI 对话。
-可列举、上传、下载、覆盖以及分片上传；不能删对象、建删桶、修改 ACL 或项目绑定。
+可在授权的 `path_prefix` 内上传、下载、覆盖和分片上传。能否直接列举对象以 `can_list` 为准。不能删除对象、建删桶、修改 ACL 或项目绑定。
 撤销 Token/项目绑定可阻止后续签发，但已签发云凭据仍可能有效至到期。
 
 CLI 支持 `projects list/get`、`storage sources/objects`、`storage upload-presign`、
-`storage download-presign`、`storage sts`。签名 URL 用 `--capability-file` 保存，临时凭据用
+`storage sts`。上传签名 URL 用 `--capability-file` 保存，临时凭据用
 `--credentials-file` 保存；文件必须新建，权限为 0600。上传签名和临时凭据签发还需 `--yes`。
 终端只显示结果元信息，不显示临时凭据；请求不会自动重试。
 

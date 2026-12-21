@@ -125,6 +125,6 @@ Zenith 不保存生成的私钥。关闭生成窗口后无法再次查看，也�
 
 私钥无法恢复。请删除对应公钥、重新生成密钥对，并对已有开发机补注入新公钥；确认新密钥可用后，再从开发机中清理旧公钥。
 
-The development CLI supports local public-key import, injection status and interactive OpenSSH connection. See the [CLI SSH workflow](/reference/personal-api#cli-ssh-keys-and-connection) for commands, required token scopes and host-fingerprint verification.
+使用 CLI 时，可用 `zenith devbox get "$INSTANCE_ID" --details` 查看有权限读取的连接信息。常驻开发机请用自己的 SSH 客户端或网页终端连接。详见[SSH 公钥与连接](/reference/personal-api#cli-ssh-keys-and-connection)。
 
 如需通过程序自动操作 Zenith，而不是登录开发机，请阅读[API Token](/account/api-tokens)。
