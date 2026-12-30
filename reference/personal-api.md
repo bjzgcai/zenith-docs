@@ -66,7 +66,7 @@ zenith devbox list --scope projects --all --output json
 
 `usage_percent` 按 `used_card_hours / effective_allowance_card_hours × 100` 计算，不使用原始总用量，也不截断到 100%。例如项目有效额度为 20,000 卡时，工作负载已用 23,513.249 卡时，但其中 3,513.249 由个人支付，则项目仍显示已扣 20,000、比例 100%、剩余 0。这个数值表示共享周期额度已用完；工作负载总量应读取 `raw_used_card_hours`。
 
-`over_limit` 仅在当前扣费来源的已扣用量**严格超过**有效额度，或仍有未偿还宽限债务时为 `true`；刚好用完且无债务时为 `false`。它使用未取整的记账值，因此极小超额可能未显示在卡时小数中。有效额度为 0 时，`usage_percent` 在已扣用量大于 0 时返回 100，否则返回 0；存在未偿还债务时剩余额度为 0，不能仅用百分比判断是否超额或可继续使用。
+`over_limit` 仅在当前扣费来源的已扣用量**严格超过**有效额度，或有未偿还欠款且已没有剩余额度时为 `true`；刚好用完且无欠款时为 `false`。它使用未取整的记账值，因此极小超额可能未显示在卡时小数中。有效额度为 0 时，`usage_percent` 在已扣用量大于 0 时返回 100，否则返回 0；往期欠款未还清时剩余额度为 0，当期欠款不影响剩余额度，不能仅用百分比判断是否超额或可继续使用。
 
 使用 `zenith list-tools --output json` 离线查看命令目录，用 `zenith job submit --schema` 查看训练参数、基础权限与附加权限。平台当前接口见 `GET /pt/api2/openapi.json`。
 
@@ -633,7 +633,7 @@ Training terminals are available only to platform administrators through the con
 最后扣该项目的「项目池待分配」。`allocated_first` 和 `shared_first` 把对应来源放在最前，其余来源仍按
 个人卡时 → 项目分配给我 → 项目池待分配的顺序。`personal_only`、`allocated_only` 和 `shared_only` 只用所选来源。
 优先或只用项目来源时，必须选择自己参与的项目；没有选择项目时默认只用个人卡时。
-该选择在重启后保留。所选来源耗尽时拒绝开机，运行中的开发机会被请求停机。旧的 `personal` 和 `project` 模式保持原有行为。
+该选择在重启后保留。所选来源耗尽时拒绝开机，运行中的开发机进入[宽限](/projects/quotas-billing#卡时用完以后)，截止后停机。旧的 `personal` 等同于 `personal_only`；旧的 `project` 只用项目来源，先扣项目分配给我，再扣项目池待分配。
 `GET /pt/api2/me/card-hours` 返回的 `project_pools` 分别列出分配给我、项目池待分配和已分配未用的余额。项目池已包含周期性的项目额度，不要再重复相加。
 
 ## 存储桶直接挂载（3.6.0）
