@@ -18,8 +18,9 @@ Token 只在创建成功时显示一次，请保存到客户端的凭据管理�
 项目归属、成员权限和卡时计费不变；已有文件不会删除或跨区复制。
 显式资源区、镜像及项目计算配额仍约束创建。容量未知不代表没有资源，能否创建以提交结果为准。
 
-- OpenAPI JSON（`GET /pt/api2/openapi.json`）：可导入支持 OpenAPI 的 AI 工具或 API 客户端。
-- **账号设置 → API Token** 提供「复制 AI 接入说明」：四行要点（服务地址与 OpenAPI、Token 读取方式、先查 `GET /pt/api2/ai/capabilities`、幂等与轮询规则），内容不含 Token。可用资源区、调度类型等动态规则以 capabilities 返回值为准。
+- Agent 指南（`GET /pt/api2/ai/guide`）：按任务列出请求和变更前的规则，无需 Token。不使用 CLI 的 Agent 应先读这份指南。
+- OpenAPI JSON（`GET /pt/api2/openapi.json`）：可导入支持 OpenAPI 的 AI 工具或 API 客户端。完整契约较大，加 `?operation=操作名` 可只读取一个接口，例如 `?operation=createTrainingJob`。
+- **账号设置 → API Token** 提供「复制 AI 接入说明」：四行要点（服务地址、指南与 OpenAPI，Token 读取方式，先查 `GET /pt/api2/ai/capabilities` 并遵守 `notice`，幂等与轮询规则），内容不含 Token。使用步骤见[用编程 Agent 操作 Zenith](/guide/agent-quick-start#使用-openapi)。可用资源区、调度类型等动态规则以 capabilities 返回值为准，其中 `guide_url` 是指南的地址。
 - 服务地址使用当前平台的 HTTPS 地址，凭据通过 `Authorization: Bearer` 请求头传递。
 
 ```bash
@@ -31,7 +32,7 @@ curl --fail-with-body "$ZENITH_BASE_URL/pt/api2/ai/capabilities" \
 
 ## 使用 CLI 和 Agent Skills
 
-在 **账号设置 → API Token → CLI 与 skill** 下载安装包。按[CLI 与 Agent Skills 工作流](/guide/cli-workflows)完成安装和浏览器授权，查看命令与接口权限速查表。已保存的登录可在 **API Token** 中调整，自动登录的开发机在[机器 CLI 权限](/account/api-tokens#机器-cli-权限)中设置。
+可以安装程序时，推荐使用 CLI 与 Skill。安装和登录见[用编程 Agent 操作 Zenith](/guide/agent-quick-start)，命令与接口权限速查表见[CLI 与 Agent Skills 工作流](/guide/cli-workflows)。已保存的登录可在 **API Token** 中调整，自动登录的开发机在[机器 CLI 权限](/account/api-tokens#机器-cli-权限)中设置。
 
 个人 Token 读取实验结果使用 `experiments:read`，实验上报需要机器身份。浏览器登录中单独批准的[临时管理授权](/guide/cli-workflows#临时管理授权)不属于个人 API，手动输入的 Token 和机器凭据不能继承该授权。
 
@@ -58,7 +59,7 @@ zenith devbox list --scope projects --all --output json
 
 列表只含已纳管、未删除且未标记过期的观测记录，并非实时完整云端清单。详情保留 `last_seen_at` 和 `stale`，需核对观测时间。`--scope projects` 显式扩展到本人及已加入项目可见的机器，不增加登录他人机器的权限。
 
-镜像查询支持 `--q`、`--page`、`--page-size`（1–50）及 `--workload JOB`；当前接口没有可靠的总数和结束标志，CLI 会将完整性标为未知，不提供镜像全量读取选项。配额中的空上限表示不限，卡时分别保留个人卡时、项目池待分配和分配给我等来源，不合并成现金余额。能力或规格可见不代表当前有额度或空闲卡。
+`images list` 一次读取全部可见镜像，可用 `--q`、`--resource-zone` 和 `--workload JOB` 筛选。`images offering` 按规格分页查询，支持 `--page` 和 `--page-size`（1–100）。配额中的空上限表示不限，卡时分别保留个人卡时、项目池待分配和分配给我等来源，不合并成现金余额。能力或规格可见不代表当前有额度或空闲卡。
 
 `card-hours show`（`GET /pt/api2/me/card-hours`）中的周期卡时按扣费来源统计：`raw_used_card_hours` 是该用户或项目已记入资金分配账本的工作负载总用量，可包含预付、宽限及待结清部分；`used_card_hours` 是当前个人额度或项目共享周期额度实际承担的用量。`used_weighted_card_hours` 是后者的兼容别名，分配给我的余额和其他项目卡时来源单独统计。
 
@@ -134,7 +135,9 @@ CLI 的 `devbox` 命令直接使用开发机平台 ID。选择目标、预览操
 
 注入状态中的 `failure` 可能包括错误代码、提示和建议。遇到 `SSH_HOST_KEY_VERIFICATION_FAILED` 时请联系管理员核对主机身份和指纹，保持主机密钥校验开启。遇到 `SSH_AUTHENTICATION_FAILED` 时，请联系管理员检查平台到该机的 SSH 访问权限。
 
-使用 `zenith devbox get "$INSTANCE_ID" --details` 查看有权读取的连接信息。请妥善保护地址和端口，用自己的 SSH 客户端或[网页终端](/compute/connection)连接常驻开发机。
+CLI 可用 `ssh-keys`、`devbox add-key` 和 `devbox ssh` 完成登记、补注入和连接，见[连接开发机](/guide/cli-workflows#连接开发机)。使用 `zenith devbox get "$INSTANCE_ID" --details` 查看有权读取的连接信息，请妥善保护地址和端口。也可以用自己的 SSH 客户端或[网页终端](/compute/connection)连接。
+
+直接调用接口时，登记公钥可传 `include_on_create`，设为 `true` 后以后新建的机器也会使用它。补注入请求默认沿用本机已保存的名单，可用 `additional_account_ssh_key_ids` 追加本人已登记的公钥，此时还需要 `ssh-keys:write`。机器凭据不能使用这两个字段。
 
 ### CLI 操作回执恢复与等待
 
@@ -155,7 +158,7 @@ zenith operations recover --key-stdin --output json < /path/to/private/original-
 
 不加 `--wait` 时，命令只检查回执，查询成功并不等于操作成功。等待仅在 `SUCCEEDED` 时成功退出；`FAILED` 返回失败，`UNKNOWN` 表示结果待核实并以退出码 7 结束。`CLAIMED`、`RUNNING` 表示仍在处理。操作成功后仍需另查开发机或训练任务状态，不能据此认定机器已运行、SSH 已可用或训练已成功。
 
-等待默认每 5 秒检查一次，平台返回 `Retry-After` 时遵循其提示。`--timeout-ms` 包括身份检查、重试及等待的总时长，默认 30 秒。超时返回退出码 6，按 Ctrl-C 返回 130；两者都不会取消远端操作，已有回执和意图记录会保留。再次恢复应使用同一意图或原键；响应丢失、`UNKNOWN`，甚至之后查不到回执，都不能换新键重复提交。
+等待默认每 5 秒检查一次，平台返回 `Retry-After` 时遵循其提示。`--timeout-ms` 包括身份检查、重试及等待的总时长，默认 5 分钟。超时返回退出码 6，按 Ctrl-C 返回 130；两者都不会取消远端操作，已有回执和意图记录会保留。再次恢复应使用同一意图或原键；响应丢失、`UNKNOWN`，甚至之后查不到回执，都不能换新键重复提交。
 
 本地恢复记录不自动过期。确认 `SUCCEEDED` 或 `FAILED` 且不再需要恢复后，才可用 `operations forget --intent NAME` 清理。该命令只删除本地记录，不删除远端资源；**清理后再次使用同名意图会生成新键，可能再次执行操作**。不要通过删除未决记录来强行重试。
 
@@ -163,10 +166,12 @@ zenith operations recover --key-stdin --output json < /path/to/private/original-
 
 | 功能                     | 接口                                                                                |
 | ------------------------ | ----------------------------------------------------------------------------------- |
+| Agent 指南（无需 Token） | `GET /pt/api2/ai/guide`                                                             |
 | 权限与厂商能力           | `GET /pt/api2/ai/capabilities`                                                      |
 | 个人资料、配额、卡时     | `GET /pt/api2/me`、`/me/quota-usage`、`/me/card-hours`                              |
 | 项目列表与详情           | `GET /pt/api2/projects`、`/projects/{id}`                                           |
 | 平台管理员已分配的规格与镜像 | `GET /pt/api2/compute-offerings`、`/compute-offerings/{id}/images`                  |
+| 查看、登记、移除镜像登记 | `/pt/api2/my/images` 及 `DELETE /pt/api2/my/images/{id}`                            |
 | 创建开发机               | `POST /pt/api2/compute-offerings/{id}/instances`                                    |
 | 训练路由与准入预检 | `GET /pt/api2/ai/training/placements`、`POST /pt/api2/compute-offerings/{id}/jobs/precheck` |
 | 可见实验项目 | `GET /pt/api2/ai/tracking/projects` |
@@ -179,11 +184,15 @@ zenith operations recover --key-stdin --output json < /path/to/private/original-
 | 启动、停止、重启         | `POST /pt/api2/ai/instances/{vendor}/{vendorInstanceId}/start`、`/stop`、`/restart` |
 | 改配                     | `POST /pt/api2/instances/{vendor}/{vendorInstanceId}/resize`，传 `offering_id`      |
 | 可用挂载盘               | `GET /pt/api2/me/mount-disks`                                                       |
+| 浏览磁盘与目录           | `GET /pt/api2/ai/disks`、`/ai/disks/files`                                          |
+| 下载、上传文件与新建目录 | `GET`、`POST /pt/api2/ai/disks/file`，`POST /pt/api2/ai/disks/mkdir`                |
 | SSH 连接信息             | `GET /pt/api2/instances/{vendor}/{vendorInstanceId}/ssh-access`                     |
 | 登记、读取、删除公钥     | `/pt/api2/me/ssh-keys` 及 `/{id}`                                                   |
 | 请求公钥补注入           | `POST /pt/api2/instances/{vendor}/{vendorInstanceId}/inject-ssh-keys`               |
 | 公钥注入状态             | `GET /pt/api2/instances/{vendor}/{vendorInstanceId}/ssh-injections`                 |
 | 操作结果                 | `GET /pt/api2/operations/{id}`                                                      |
+
+镜像登记使用 `catalog:read` 查看，登记和移除需要 `images:write`。磁盘文件使用 `files:read` 查看和下载，上传和新建目录需要 `files:write`。单个文件大小受 `max_transfer_bytes` 限制，上传没有操作回执，响应丢失时先列目录核对。这三项权限默认不勾选，机器凭据不能使用。
 
 完整参数、请求方法、响应格式与权限范围以 OpenAPI 文档为准。列表默认只返回本人开发机，可使用 `scope=projects` 查看本人和所在项目可见的开发机元数据；每页最多 100 条。开发机操作使用厂商 `vendor` 与 `vendor_instance_id`，请从列表取得，勿用名称猜测。
 
@@ -421,6 +430,15 @@ curl --fail-with-body -X POST \
 
 停止、重启及取消任务可能中断进程。改配只能选平台管理员分配的规格，仍受组织最大卡数、卡时、存储超额及项目限制。接口不会自动扩大配额。
 
+### 遵守响应中的 `notice`
+
+响应包含 `notice` 时，Agent 必须照做，并把原因告诉用户。该字段只在需要时出现，严格校验响应的客户端应允许它。
+
+| 出现位置 | 含义 | 应该怎么做 |
+| --- | --- | --- |
+| 训练任务或开发机列表 | 本页有多个未结束的任务或机器同名 | 用户已用卡数等特征指明其中一个时，操作那一个。否则列出 ID，请用户选择。 |
+| 创建或提交时指定了 `project_id`，返回 `403` | 当前账号或 Token 不能用该项目执行操作 | 不要去掉或更换项目后重试，否则可能从其他来源扣费。请用户选择项目或申请权限。 |
+
 ## SSH 与存储权限
 
 项目成员能查看项目情况，不代表能登录其他成员开发机。通过个人 Token 进行启停、重启、SSH、改配和补注入均要求开发机归本人；项目管理员只能在控制台按现有项目规则管理他人的项目开发机。个人 Token 不继承项目或平台管理权限。
@@ -495,7 +513,7 @@ curl --fail-with-body -X POST \
 
 ### 按规格预览准入
 
-本页对应 API **4.25.0**。开发机、训练任务和准入预检只接受 `standard`（一般）或
+本页对应 API **4.27.0**。开发机、训练任务和准入预检只接受 `standard`（一般）或
 `low_priority`（低优），旧输入 `normal` 返回 400，不做转换；省略仍默认 `standard`。`resource_zone`
 为字符串 `1`–`6` 或 `10`，不能与显式指定的 `vendor` 冲突（`1`–`4` 对应 `ctyun`，`5` 对应 `volcengine`，`6` 对应 `lanqi`，`10` 对应 `baidu`）；训练 `replicas` 为 1–256。Capabilities
 的 `api_version` 和 `schema_sha256` 对应当前 OpenAPI，升级客户端时应同步契约。
