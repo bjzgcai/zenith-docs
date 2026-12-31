@@ -172,6 +172,7 @@ SSH 密钥的完整说明见[连接开发机](/compute/connection)，资源之�
 - 第一次创建开发机：[快速开始](/guide/quick-start)
 - 理解个人资源页：[我的总览](/compute/workbench)
 - 管理开发机：[开发机管理](/compute/instances)
+- 用 Claude Code、Codex 等 Agent 操作平台：[用编程 Agent 操作 Zenith](/guide/agent-quick-start)
 - 配置 SSH 和终端：[连接开发机](/compute/connection)
 
 ## 表格排序

@@ -83,7 +83,11 @@ description: 汇总 Zenith 用户最常问的平台边界、项目、共享、�
 
 ## API Token 是否有独立权限？
 
-没有。个人 API Token 继承账号当前的平台角色和项目关系，不会获得额外权限。明文只在创建时显示一次，应像密码一样保管，不要提交到代码仓库或工单。
+有。每个 Token 有自己的权限范围，手动新建时默认只读，可随时在 **账号设置 → API Token → 调整权限** 修改。实际可用的操作还受账号当前的平台角色和项目关系限制，Token 不会超出账号本身的权限。明文只在创建时显示一次，应像密码一样保管，不要提交到代码仓库或工单，也不要粘贴到与 AI 的对话中。详见 [API Token](/account/api-tokens)。
+
+## 如何让 Claude Code、Codex 等编程 Agent 操作 Zenith？
+
+推荐安装 Zenith CLI 与 Skill，无法安装程序时使用 OpenAPI。步骤和常见问题见[用编程 Agent 操作 Zenith](/guide/agent-quick-start)。
 
 ## 为什么能看到“仅监控”的资源，却不能操作？
 

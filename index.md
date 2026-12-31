@@ -82,10 +82,15 @@ features:
       <h3>项目与用量</h3>
       <p>管理成员和模板，理解开发机的项目标签、配额、卡时额度与费用估算方式。</p>
     </a>
+    <a class="entry-card" href="./guide/agent-quick-start.html">
+      <span class="entry-card-icon">🤖</span>
+      <h3>用编程 Agent 操作</h3>
+      <p>为 Claude Code、Codex 等 Agent 安装 CLI 与 Skill，用日常语言查询资源和提交训练。</p>
+    </a>
     <a class="entry-card" href="./guide/cli-workflows.html">
       <span class="entry-card-icon">⌨️</span>
       <h3>CLI 与 Agent Skills</h3>
-      <p>安装个人命令行工具，选择最小权限，查询资源、操作开发机并恢复未决回执。</p>
+      <p>查阅命令和权限，查询资源、操作开发机并恢复未决回执。</p>
     </a>
     <a class="entry-card" href="./troubleshooting/common.html">
       <span class="entry-card-icon">🛟</span>
