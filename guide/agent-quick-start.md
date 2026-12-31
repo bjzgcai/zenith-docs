@@ -28,11 +28,13 @@ description: 为 Claude Code、Codex、Kimi Code、DeepSeek Harness 和 Antigrav
 
 ### 第 1 步：安装（Windows） {#install-windows}
 
-适用于 x64 或 ARM64 的 Windows 10/11，需要 Windows PowerShell 5.1 或更高版本。
+适用于 x64 或 ARM64 的 Windows 10（1803 或更高版本）和 Windows 11，需要 Windows PowerShell 5.1 或更高版本，并安装在本机 NTFS 磁盘上。
 
 1. 在控制台的同一位置点击 **复制 Windows 安装命令**。
 2. 打开 PowerShell，粘贴并运行。命令同样仅供本人使用，10 分钟后失效，不需要管理员权限。
-3. 安装结束后打开新的 PowerShell 窗口。尚未登录时运行 `zenith auth login`。
+3. 安装结束后按提示在浏览器登录，再打开新的 PowerShell 窗口。
+
+没有看到这个按钮时，说明当前平台版本还没有提供 Windows 安装包，请使用 [OpenAPI](#使用-openapi)。Windows 上暂不支持 `zenith sdk install wandb`。
 
 如果这行命令无法运行，请在控制台下载 Windows 安装包，解压后在该目录运行：
 
